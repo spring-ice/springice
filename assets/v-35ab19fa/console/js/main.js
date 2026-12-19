@@ -65,6 +65,18 @@ async function pendingIssues(){
    return{issue:i.number,comment:c};
  }).filter(x=>x.comment);
 }
+// broker 待审队列（KV，待审不进公开仓库）：站长 GitHub 凭证鉴权
+async function brokerPending(){
+ const r=await fetch(`${RT.broker}/comments/pending`,{headers:{authorization:`Bearer ${token}`}});
+ if(!r.ok)throw new Error("broker "+r.status);
+ const d=await r.json();return (d.items||[]).map(c=>({brokerId:c.id,comment:c}));
+}
+async function brokerModerate(id,action){
+ const r=await fetch(`${RT.broker}/comments/moderate`,{method:"POST",
+  headers:{authorization:`Bearer ${token}`,"content-type":"application/json"},
+  body:JSON.stringify({id,action})});
+ if(!r.ok)throw new Error("broker "+r.status);
+}
 async function approveComment(c){
  const path=`content/comments/${c.slug}.json`;
  let data={slug:c.slug,version:0,comments:[]};
@@ -334,19 +346,23 @@ async function render(){
      return`<option value="${v}" ${config.comments.mode===v?"selected":""}>${l}</option>`}).join("")}</select>
    <button class="btn" id="saveMode">保存</button></p>`);
    try{
-     await ensureCommentLabel();
-     const items=await pendingIssues();
-     document.getElementById("pending").innerHTML=items.length?items.map(({issue,comment:c})=>
+     let items=[];
+     try{items=await brokerPending()}catch(e){console.warn("broker pending",e)}
+     try{await ensureCommentLabel();items=[...items,...await pendingIssues()]}catch{}
+     document.getElementById("pending").innerHTML=items.length?items.map((it,i)=>{const c=it.comment;return
       `<div class="card" style="margin:10px 0"><strong>${esc(c.author?.name||"访客")}</strong>
-       <span class="muted">${esc(c.slug)} · ${esc(c.status||"")} ${esc(c.reason||"")}</span><p>${esc(c.content)}</p>
-       <button class="btn" data-ok="${issue}">通过</button> <button class="btn danger" data-no="${issue}">拒绝</button></div>`).join("")
+       <span class="muted">${esc(c.slug)} · ${esc(c.author?.provider||"")} · 风险分 ${esc(c.moderation?.score??c.reason??"")}</span><p>${esc(c.content)}</p>
+       <button class="btn" data-ok="${i}">通过</button> <button class="btn danger" data-no="${i}">拒绝</button></div>`}).join("")
       :"暂无待审评论。";
-     const act=async(issue,action)=>{
+     const act=async(idx,action)=>{
        msg("处理中…");
        try{
-         const item=items.find(x=>x.issue===issue);
-         if(action==="approve"&&item)await approveComment(item.comment);
-         await api(`/issues/${issue}`,{method:"PATCH",body:JSON.stringify({state:"closed"})});
+         const item=items[idx];
+         if(item.brokerId)await brokerModerate(item.brokerId,action);
+         else{
+           if(action==="approve")await approveComment(item.comment);
+           await api(`/issues/${item.issue}`,{method:"PATCH",body:JSON.stringify({state:"closed"})});
+         }
          msg("已处理。");render();
        }catch(e){msg("处理失败："+e.message)}};
      app.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>act(+b.dataset.ok,"approve"));
@@ -394,7 +410,7 @@ async function render(){
    <div class="card"><h3>缓存</h3><p class="muted">发布后自动精准清理+预热（workflow）。</p>
    <button class="btn" id="warm">预热首页</button></div>
    <div class="card"><h3>导出</h3><button class="btn" id="exp">导出数据 JSON</button></div>
-   <div class="card"><h3>版本</h3><p>SpringIce 2.0 · 主题 ${esc(config.theme.name)}</p></div></div><p class="msg" id="msg"></p>`);
+   <div class="card"><h3>版本</h3><p>SpringIce · 主题 ${esc(config.theme.name)}</p></div></div><p class="msg" id="msg"></p>`);
    const checks=[];
    for(const [name,url] of [["站点","/"],["broker",RT.broker+"/healthz"],["索引","/data/index.json"]]){
      try{const t=Date.now();const r=await fetch(url);checks.push(`${name} ${r.status} ${Date.now()-t}ms`)}
