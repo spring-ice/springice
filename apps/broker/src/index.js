@@ -44,7 +44,8 @@ export default{async fetch(req,env){
      const ret=safeReturn(url.searchParams.get("state"));
      const frag=new URLSearchParams({token,provider,name:me.name,avatar:me.avatar});
      return Response.redirect(`${env.SITE_URL}${ret}#${frag}`,302);
-   }catch{return json({error:"auth failed"},502)}
+   }catch{const ret=safeReturn(url.searchParams.get("state"));
+     return Response.redirect(`${env.SITE_URL}${ret}${ret.includes("?")?"&":"?"}error=auth_failed&error_description=${encodeURIComponent("换票失败，请重新登录")}`,302)}
  }
  if(path==="/console/exchange"&&req.method==="POST"){
    try{

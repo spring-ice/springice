@@ -7,8 +7,33 @@ import {affectedUrls} from "@springice/cache/index.js";
 const RT=window.__SPRINGICE__||{broker:"",repo:"",site:location.origin};
 const app=document.getElementById("app");
 let token=sessionStorage.getItem("si_token")||"";
+let authError="";
 const hash=new URLSearchParams(location.hash.slice(1));
-if(hash.get("token")){token=hash.get("token");sessionStorage.setItem("si_token",token);history.replaceState(null,"",location.pathname)}
+if(hash.get("token")){token=hash.get("token");sessionStorage.setItem("si_token",token);
+ sessionStorage.setItem("si_provider",hash.get("provider")||"github");
+ if(hash.get("name"))sessionStorage.setItem("si_name",hash.get("name"));
+ history.replaceState(null,"",location.pathname)}
+// GitHub App 回调直达 console.html?code=...（未走 broker callback 时）：用授权码向 broker 换票，
+// 否则授权成功也会停在登录卡。state 是登录前 return 路径（评论登录时跳回原页）。
+const query=new URLSearchParams(location.search);
+if(query.get("error"))authError="GitHub 授权未完成："+(query.get("error_description")||query.get("error"));
+async function exchangeCode(){
+ const code=query.get("code");if(!code||token)return;
+ const back=query.get("state")||"";
+ history.replaceState(null,"",location.pathname);
+ app.innerHTML=`<div class="login"><h1>SpringIce Console</h1><p class="muted">登录中，正在换取凭证…</p></div>`;
+ try{
+  const r=await fetch(`${RT.broker}/console/exchange`,{method:"POST",
+   headers:{"content-type":"application/json"},body:JSON.stringify({code})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||!d.token)throw new Error(d.error||("HTTP "+r.status));
+  token=d.token;sessionStorage.setItem("si_token",token);
+  sessionStorage.setItem("si_provider","github");
+  if(d.login)sessionStorage.setItem("si_name",d.login);
+  if(back.startsWith("/")&&!back.startsWith("//")&&back!=="/console.html"){location.replace(back);return}
+ }catch(e){authError="登录换票失败："+e.message+"。请重新点 GitHub 登录。"}
+ render();
+}
 let config=null,posts=[],manifest={version:1,images:[]},view="dashboard",editing=null;
 
 const imgRepo=()=>config?.media?.repo||"";
@@ -127,6 +152,7 @@ const msg=t=>{const el=document.getElementById("msg");if(el)el.textContent=t};
 async function render(){
  if(!token){
    app.innerHTML=`<div class="login"><h1>SpringIce Console</h1><p class="muted">站长登录后管理文章、图床与评论。</p>
+   ${authError?`<p class="msg">${esc(authError)}</p>`:""}
    <p><a class="primary" style="display:inline-block;text-decoration:none" href="${RT.broker}/auth/github?return=/console.html">GitHub 一键登录</a></p></div>`;
    return;
  }
@@ -380,4 +406,4 @@ async function render(){
      const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="springice-export.json";a.click()};
  }
 }
-render();
+if(query.get("code")&&!token)exchangeCode();else render();

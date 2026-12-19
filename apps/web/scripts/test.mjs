@@ -61,3 +61,12 @@ assert(files.get("gallery/index.html").includes("manifest.json"));
 console.log("regression ok");
 assert(files.get("posts/hello-springice/index.html").includes('data-mode="smart"'));
 assert(!files.get("posts/hello-springice/index.html").includes("Linux.do 登录"));
+
+// 登录回归：GitHub App 回调直达 console.html?code= 时 console 必须换票，不能停登录卡
+const consoleMain=fs.readFileSync("apps/console/js/main.js","utf8");
+assert(consoleMain.includes("/console/exchange")&&consoleMain.includes('query.get("code")'));
+assert(consoleMain.includes("authError"));
+const cbFail=await broker.fetch(new Request("https://auth.example.com/auth/github/callback?code=bad&state=%2Fconsole.html"),
+ {...env,GH_CLIENT_SECRET:"x"});
+assert(cbFail.status===302&&cbFail.headers.get("location").includes("error=auth_failed"));
+console.log("login exchange ok");
