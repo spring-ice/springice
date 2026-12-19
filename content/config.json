@@ -61,7 +61,9 @@
   },
   "media": {
     "linkRule": "own-domain",
-    "baseUrl": "https://blog.springice.cc/media"
+    "baseUrl": "https://img.springice.cc/media",
+    "repo": "spring-ice/springice-images",
+    "manifestUrl": "https://img.springice.cc/manifest.json"
   },
   "broker": {
     "url": "https://auth.springice.cc"
