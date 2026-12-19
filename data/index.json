@@ -1,6 +1,6 @@
 {
-  "version": 1797676121832,
-  "generated": "2026-12-19T10:28:41.832Z",
+  "version": 1797676194243,
+  "generated": "2026-12-19T10:29:54.243Z",
   "posts": [
     {
       "id": "01J8Z3K7Q9X2M4N6P8R0T2V4W6",
@@ -19,24 +19,6 @@
       "summary": "新站上线，记录折腾与日常。",
       "pinned": true,
       "url": "/posts/hello-springice/"
-    },
-    {
-      "id": "01J8Z3K7Q9X2M4N6P8R0T2V4W7",
-      "slug": "closed-loop-test",
-      "title": "闭环测试（将删除）",
-      "date": "2026-12-19T18:20:00+08:00",
-      "category": "折腾记录",
-      "categorySlug": "tinkering",
-      "tags": [
-        "测试"
-      ],
-      "tagSlugs": [
-        "测试"
-      ],
-      "cover": "",
-      "summary": "功能闭环验证用，验证后删除。",
-      "pinned": false,
-      "url": "/posts/closed-loop-test/"
     }
   ]
 }
