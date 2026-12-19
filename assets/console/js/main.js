@@ -11,17 +11,16 @@ const hash=new URLSearchParams(location.hash.slice(1));
 if(hash.get("token")){token=hash.get("token");sessionStorage.setItem("si_token",token);history.replaceState(null,"",location.pathname)}
 let config=null,posts=[],manifest={version:1,images:[]},view="dashboard",editing=null;
 
-const api=async(path,opts={})=>{
- const r=await fetch(`https://api.github.com/repos/${RT.repo}${path}`,{...opts,
+const IMG_REPO="spring-ice/springice-images",IMG_BASE="https://img.springice.cc";
+const api=async(path,opts={},repo=RT.repo)=>{
+ const r=await fetch(`https://api.github.com/repos/${repo}${path}`,{...opts,
   headers:{authorization:`Bearer ${token}`,accept:"application/vnd.github+json","content-type":"application/json",...(opts.headers||{})}});
  if(!r.ok)throw new Error(`GitHub API ${r.status}: ${(await r.text()).slice(0,200)}`);
  return r.status===204?null:r.json();
 };
 const b64decode=s=>decodeURIComponent(escape(atob(s.replace(/\n/g,""))));
 const b64encode=s=>btoa(unescape(encodeURIComponent(s)));
-async function getFile(path,branch="main"){
- const d=await api(`/contents/${path}?ref=${branch}`);return{content:b64decode(d.content),sha:d.sha};
-}
+async function getFile(path,branch="main",repo){const d=await api(`/contents/${path}?ref=${branch}`,{},repo);return{content:b64decode(d.content),sha:d.sha}}
 async function listDir(path,branch="main"){
  try{return await api(`/contents/${path}?ref=${branch}`)}catch{return[]}
 }
@@ -46,24 +45,23 @@ async function approveComment(c){
  await commitFiles("gh-pages",{[`data/comments/${c.slug}.json`]:body},"comment: approve "+c.slug);
 }
 // 原子提交一批文件到分支（Git Data API）
-async function commitFiles(branch,files,message,deletes=[]){
- const ref=await api(`/git/ref/heads/${branch}`);
- const head=await api(`/git/commits/${ref.object.sha}`);
+async function commitFiles(branch,files,message,deletes=[],repo){
+ const ref=await api(`/git/ref/heads/${branch}`,{},repo);
+ const head=await api(`/git/commits/${ref.object.sha}`,{},repo);
  const tree=[];
  for(const [path,content] of Object.entries(files)){
-   const blob=await api(`/git/blobs`,{method:"POST",body:JSON.stringify(
-     typeof content==="string"?{content,encoding:"utf-8"}:{content:content.base64,encoding:"base64"})});
+   const blob=await api(`/git/blobs`,{method:"POST",body:JSON.stringify(typeof content==="string"?{content,encoding:"utf-8"}:{content:content.base64,encoding:"base64"})},repo);
    tree.push({path,mode:"100644",type:"blob",sha:blob.sha});
  }
  for(const path of deletes)tree.push({path,mode:"100644",type:"blob",sha:null});
- const newTree=await api(`/git/trees`,{method:"POST",body:JSON.stringify({base_tree:head.tree.sha,tree})});
- const commit=await api(`/git/commits`,{method:"POST",body:JSON.stringify({message,tree:newTree.sha,parents:[ref.object.sha]})});
- await api(`/git/refs/heads/${branch}`,{method:"PATCH",body:JSON.stringify({sha:commit.sha})});
+ const newTree=await api(`/git/trees`,{method:"POST",body:JSON.stringify({base_tree:head.tree.sha,tree})},repo);
+ const commit=await api(`/git/commits`,{method:"POST",body:JSON.stringify({message,tree:newTree.sha,parents:[ref.object.sha]})},repo);
+ await api(`/git/refs/heads/${branch}`,{method:"PATCH",body:JSON.stringify({sha:commit.sha})},repo);
  return commit.sha;
 }
 async function loadAll(){
  config=JSON.parse((await getFile("content/config.json")).content);
- manifest=parseManifest((await getFile("media/manifest.json")).content);
+ manifest=parseManifest((await getFile("manifest.json","main",IMG_REPO)).content);
  const files=(await listDir("content/posts")).filter(f=>f.name.endsWith(".md"));
  posts=[];
  for(const f of files){const {content}=await getFile(f.path);posts.push({file:f.path,...parseFrontmatter(content)})}
@@ -162,7 +160,7 @@ async function render(){
    bodyEl.oninput=upd;upd();
    document.getElementById("back").onclick=()=>{editing=null;render()};
    app.querySelectorAll("[data-ins]").forEach(b=>b.onclick=()=>{
-     const t={note:"\n:::note 提示\n内容\n:::\n",fold:"\n:::fold 展开\n内容\n:::\n",gallery:"\n:::gallery\n![图](/media/)\n:::\n",code:"\n```js\n// code\n```\n"}[b.dataset.ins];
+     const t={note:"\n:::note 提示\n内容\n:::\n",fold:"\n:::fold 展开\n内容\n:::\n",gallery:"\n:::gallery\n![图](https://img.springice.cc/media/)\n:::\n",code:"\n```js\n// code\n```\n"}[b.dataset.ins];
      bodyEl.value+=t;upd()});
    document.getElementById("pub").onclick=async()=>{
      const title=document.getElementById("title").value.trim();
@@ -197,7 +195,7 @@ async function render(){
    shell(`<p class="row"><input type="file" id="file" accept="image/*" multiple class="grow">
    <span class="muted">共 ${imgs.filter(i=>!i.deleted).length} 张 · ${(imgs.reduce((a,i)=>a+(i.size||0),0)/1048576).toFixed(2)} MB</span></p>
    <p class="muted">拖拽/粘贴也可上传；自动清 EXIF、哈希命名、同图秒传。</p><p class="msg" id="msg"></p>
-   <div class="thumbs">${imgs.map((im,i)=>`<figure><img src="/media/${im.file}" alt="${esc(im.alt||"")}">
+   <div class="thumbs">${imgs.map((im,i)=>`<figure><img src="${IMG_BASE}/media/${im.file}" alt="${esc(im.alt||"")}">
    <figcaption class="muted">${esc(im.originalName||im.hash)}${im.deleted?" · 回收站":""}<br>
    <button class="btn" data-copy="${i}">复制 Markdown</button>
    ${im.deleted?`<button class="btn" data-restore="${i}">恢复</button>`:`<button class="btn danger" data-del="${i}">删除</button>`}
@@ -211,7 +209,7 @@ async function render(){
      const bytes=new Uint8Array(await blob.arrayBuffer());
      const hash=await sha16(bytes);
      const exist=findByHash(manifest,hash);
-     if(exist&&!exist.deleted){msg(`秒传：已存在 /media/${exist.file}`);return}
+     if(exist&&!exist.deleted){msg(`秒传：已存在 ${IMG_BASE}/media/${exist.file}`);return}
      const ext=isPhoto?"webp":"png",now=new Date();
      const dir=`${now.getFullYear()}/${String(now.getMonth()+1).padStart(2,"0")}`;
      const filePath=`${dir}/${hash}.${ext}`;
@@ -229,12 +227,9 @@ async function render(){
        width:bmp.width,height:bmp.height,size:bytes.length,mime:blob.type,variants,
        uploaded:now.toISOString(),deleted:null};
      if(exist)Object.assign(exist,entry);else manifest.images.push(entry);
-     filesMain["media/manifest.json"]=JSON.stringify(manifest,null,2);
-     msg("上传到 main…");await commitFiles("main",filesMain,`media: ${file.name}`);
-     const filesPages={};for(const [p,c] of Object.entries(filesMain))filesPages[p]=c;
-     msg("同步成品分支…");await commitFiles("gh-pages",filesPages,`media: ${file.name}`);
-     await renderAndPush("media: gallery update");
-     msg(`已上线：/media/${filePath}`);
+     filesMain["manifest.json"]=JSON.stringify(manifest,null,2);
+     msg("上传到图床仓…");await commitFiles("main",filesMain,`media: ${file.name}`,[],IMG_REPO);
+     msg(`已上线：${IMG_BASE}/media/${filePath}`);
    };
    const handle=async list=>{for(const f of list){try{await upload(f)}catch(e){msg("上传失败："+e.message)}}render()};
    document.getElementById("file").onchange=e=>handle(e.target.files);
@@ -242,7 +237,7 @@ async function render(){
    app.ondragover=e=>e.preventDefault();
    app.ondrop=e=>{e.preventDefault();handle(e.dataTransfer.files)};
    app.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{
-     const im=imgs[+b.dataset.copy];navigator.clipboard.writeText(`![${im.alt||""}](/media/${im.file})`);msg("已复制 Markdown 链接")});
+     const im=imgs[+b.dataset.copy];navigator.clipboard.writeText(`![${im.alt||""}](${IMG_BASE}/media/${im.file})`);msg("已复制 Markdown 链接")});
    app.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{
      const im=imgs[+b.dataset.del];
      const sources={};posts.forEach(p=>sources[p.file]=p.body);sources["config"]=JSON.stringify(config);
@@ -250,15 +245,11 @@ async function render(){
      if(refs.length)return msg(`不能删除，仍被引用：${refs.join(", ")}`);
      im.deleted=new Date().toISOString();
      const m=JSON.stringify(manifest,null,2);
-     await commitFiles("main",{"media/manifest.json":m},"media: recycle "+im.hash);
-     await commitFiles("gh-pages",{"media/manifest.json":m},"media: recycle "+im.hash);
-     await renderAndPush("media: gallery update");render()});
+     await commitFiles("main",{"manifest.json":m},"media: recycle "+im.hash,[],IMG_REPO);render()});
    app.querySelectorAll("[data-restore]").forEach(b=>b.onclick=async()=>{
      const im=imgs[+b.dataset.restore];im.deleted=null;
      const m=JSON.stringify(manifest,null,2);
-     await commitFiles("main",{"media/manifest.json":m},"media: restore "+im.hash);
-     await commitFiles("gh-pages",{"media/manifest.json":m},"media: restore "+im.hash);
-     await renderAndPush("media: gallery update");render()});
+     await commitFiles("main",{"manifest.json":m},"media: restore "+im.hash,[],IMG_REPO);render()});
  }
  else if(view==="comments"){
    shell(`<h3>待审队列</h3><div id="pending" class="muted">加载中…</div><p class="msg" id="msg"></p>

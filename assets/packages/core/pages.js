@@ -78,7 +78,7 @@ export function buildSite({config,posts=[],pages=[],commentsBySlug={},manifest={
    files.set("data/comments/guestbook.json",JSON.stringify(cdata,null,2));
  }
  const imgs=(manifest.images||[]).filter(i=>!i.deleted);
- const gallery=imgs.length?`<div class="gallery">${imgs.map(i=>`<figure><img src="/media/${i.file}" alt="${esc(i.alt||"")}" width="${i.width}" height="${i.height}" loading="lazy"></figure>`).join("")}</div>`:'<p class="muted">暂无图片。</p>';
+ const gallery=imgs.length?`<div class="gallery">${imgs.map(i=>`<figure><img src="https://img.springice.cc/media/${i.file}" alt="${esc(i.alt||"")}" width="${i.width}" height="${i.height}" loading="lazy"></figure>`).join("")}</div>`:'<p class="muted">暂无图片。</p>';
  files.set("gallery/index.html",page(theme.templates.page,{page:{title:"图库",html:gallery},comments:{html:"",slug:"",version:0,broker:"",repo:""}},"图库","","/gallery/"));
  files.set("search/index.html",page(theme.templates.page,{page:{title:"搜索",html:'<input id="q" class="searchbox" placeholder="搜索文章…" autocomplete="off"><div id="results"></div><script src="/assets/search.js" defer></script>'},comments:{html:"",slug:"",version:0,broker:"",repo:""}},"搜索","","/search/"));
  files.set("404.html",page(theme.templates["404"],{},"页面不存在","","/404.html"));
