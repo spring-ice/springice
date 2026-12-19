@@ -25,6 +25,26 @@ async function getFile(path,branch="main"){
 async function listDir(path,branch="main"){
  try{return await api(`/contents/${path}?ref=${branch}`)}catch{return[]}
 }
+
+// 待审评论在仓库 Issues（标签 springice-comment），console 直连 GitHub 审核，不经 broker。
+async function pendingIssues(){
+ const items=await api(`/issues?state=open&labels=springice-comment&per_page=100`);
+ return items.filter(i=>!i.pull_request).map(i=>{
+   let c=null;try{c=JSON.parse((i.body||"").match(/```json\n([\s\S]*?)\n```/)?.[1]||"null")}catch{}
+   return{issue:i.number,comment:c};
+ }).filter(x=>x.comment);
+}
+async function approveComment(c){
+ const path=`content/comments/${c.slug}.json`;
+ let data={slug:c.slug,version:0,comments:[]};
+ try{data=JSON.parse((await getFile(path)).content)}catch{}
+ const clean={...c,status:"approved"};delete clean.reason;
+ if(!data.comments.some(x=>x.id===c.id))data.comments.push(clean);
+ data.version=(data.version||0)+1;data.updated=new Date().toISOString();
+ const body=JSON.stringify(data,null,2);
+ await commitFiles("main",{[path]:body},"comment: approve "+c.slug);
+ await commitFiles("gh-pages",{[`data/comments/${c.slug}.json`]:body},"comment: approve "+c.slug);
+}
 // 原子提交一批文件到分支（Git Data API）
 async function commitFiles(branch,files,message,deletes=[]){
  const ref=await api(`/git/ref/heads/${branch}`);
@@ -87,8 +107,7 @@ async function render(){
  }
  try{if(!config)await loadAll()}catch(e){app.innerHTML=`<div class="login"><h1>加载失败</h1><p class="msg">${esc(e.message)}</p><p class="muted">登录令牌可能无此仓库权限，请重新登录。</p></div>`;return}
  if(view==="dashboard"){
-   let pending="—";try{const r=await fetch(`${RT.broker}/comments/pending`,{headers:{authorization:`Bearer ${token}`}});
-     if(r.ok)pending=(await r.json()).items?.length??"—"}catch{}
+   let pending="—";try{pending=(await pendingIssues()).length}catch{}
    shell(`<div class="cards">
     <div class="card"><div class="num">${posts.filter(p=>!p.data.draft).length}</div>已发布文章</div>
     <div class="card"><div class="num">${posts.filter(p=>p.data.draft).length}</div>草稿</div>
@@ -248,20 +267,22 @@ async function render(){
      return`<option value="${v}" ${config.comments.mode===v?"selected":""}>${l}</option>`}).join("")}</select>
    <button class="btn" id="saveMode">保存</button></p>`);
    try{
-     const r=await fetch(`${RT.broker}/comments/pending`,{headers:{authorization:`Bearer ${token}`}});
-     const d=r.ok?await r.json():{items:[]};
-     document.getElementById("pending").innerHTML=d.items?.length?d.items.map(c=>
+     const items=await pendingIssues();
+     document.getElementById("pending").innerHTML=items.length?items.map(({issue,comment:c})=>
       `<div class="card" style="margin:10px 0"><strong>${esc(c.author?.name||"访客")}</strong>
-       <span class="muted">${esc(c.slug)} · ${esc(c.reason||"")}</span><p>${esc(c.content)}</p>
-       <button class="btn" data-ok="${esc(c.id)}">通过</button> <button class="btn danger" data-no="${esc(c.id)}">拒绝</button></div>`).join("")
+       <span class="muted">${esc(c.slug)} · ${esc(c.status||"")} ${esc(c.reason||"")}</span><p>${esc(c.content)}</p>
+       <button class="btn" data-ok="${issue}">通过</button> <button class="btn danger" data-no="${issue}">拒绝</button></div>`).join("")
       :"暂无待审评论。";
-     const act=async(id,action)=>{
-       const r=await fetch(`${RT.broker}/comments/moderate`,{method:"POST",
-         headers:{authorization:`Bearer ${token}`,"content-type":"application/json"},
-         body:JSON.stringify({id,action})});
-       msg(r.ok?"已处理。":"处理失败："+r.status);render()};
-     app.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>act(b.dataset.ok,"approve"));
-     app.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>act(b.dataset.no,"reject"));
+     const act=async(issue,action)=>{
+       msg("处理中…");
+       try{
+         const item=items.find(x=>x.issue===issue);
+         if(action==="approve"&&item)await approveComment(item.comment);
+         await api(`/issues/${issue}`,{method:"PATCH",body:JSON.stringify({state:"closed"})});
+         msg("已处理。");render();
+       }catch(e){msg("处理失败："+e.message)}};
+     app.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>act(+b.dataset.ok,"approve"));
+     app.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>act(+b.dataset.no,"reject"));
    }catch(e){document.getElementById("pending").textContent="待审加载失败："+e.message}
    document.getElementById("saveMode").onclick=async()=>{
      config.comments.mode=document.getElementById("mode").value;

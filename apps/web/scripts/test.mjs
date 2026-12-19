@@ -21,3 +21,18 @@ assert(files.get("index.html").includes("你好，春天的冰"));
 assert(files.get("sitemap.xml").includes("hello-springice"));
 assert(!files.get("data/index.json").includes("pending"));
 console.log("tests ok");
+
+// broker 只鉴权：healthz 标明 auth-only，评论内容接口不存在
+const broker=(await import("../../broker/src/index.js")).default;
+const env={SITE_URL:"https://blog.example.com",GH_CLIENT_ID:"x",LINUXDO_CLIENT_ID:"y"};
+const hz=await broker.fetch(new Request("https://auth.example.com/healthz"),env);
+const hzj=await hz.json();assert(hzj.ok&&hzj.role==="auth-only");
+for(const path of ["/comments","/comments/pending","/comments/moderate"]){
+ const r=await broker.fetch(new Request("https://auth.example.com"+path,{method:"POST",body:"{}"}),env);
+ assert(r.status===404,path+" should 404");
+}
+const login=await broker.fetch(new Request("https://auth.example.com/auth/github?return=/console.html"),env);
+assert(login.status===302&&login.headers.get("location").includes("github.com/login/oauth"));
+const evil=await broker.fetch(new Request("https://auth.example.com/auth/github?return=//evil.example"),env);
+assert(!decodeURIComponent(evil.headers.get("location")).includes("evil.example"));
+console.log("broker auth-only ok");
