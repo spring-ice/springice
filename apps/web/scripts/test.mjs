@@ -33,6 +33,8 @@ for(const path of ["/comments","/comments/pending","/comments/moderate"]){
 }
 const login=await broker.fetch(new Request("https://auth.example.com/auth/github?return=/console.html"),env);
 assert(login.status===302&&login.headers.get("location").includes("github.com/login/oauth"));
+assert(decodeURIComponent(login.headers.get("location")).includes("redirect_uri=https://blog.example.com/console.html"));
+assert(!login.headers.get("location").includes("scope=public_repo"));
 const evil=await broker.fetch(new Request("https://auth.example.com/auth/github?return=//evil.example"),env);
 assert(!decodeURIComponent(evil.headers.get("location")).includes("evil.example"));
 console.log("broker auth-only ok");
