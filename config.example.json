@@ -1,0 +1,81 @@
+{
+  "site": {
+    "title": "春天的冰",
+    "subtitle": "SpringIce",
+    "author": "SpringIce",
+    "description": "记录折腾与日常。",
+    "url": "https://blog.example.com",
+    "language": "zh-CN"
+  },
+  "theme": {
+    "name": "default",
+    "tokens": {
+      "--color-accent": "#4db8e8"
+    },
+    "customCss": ""
+  },
+  "nav": [
+    {
+      "label": "首页",
+      "href": "/"
+    },
+    {
+      "label": "归档",
+      "href": "/archive/"
+    },
+    {
+      "label": "图库",
+      "href": "/gallery/"
+    },
+    {
+      "label": "留言板",
+      "href": "/guestbook/"
+    },
+    {
+      "label": "搜索",
+      "href": "/search/"
+    },
+    {
+      "label": "关于",
+      "href": "/about/"
+    }
+  ],
+  "categories": [
+    {
+      "name": "折腾记录",
+      "slug": "tinkering"
+    },
+    {
+      "name": "随笔",
+      "slug": "notes"
+    }
+  ],
+  "comments": {
+    "enabled": true,
+    "mode": "smart",
+    "providers": [
+      "github",
+      "linuxdo",
+      "guest"
+    ]
+  },
+  "media": {
+    "linkRule": "own-domain",
+    "baseUrl": "https://blog.example.com/media"
+  },
+  "broker": {
+    "url": "https://auth.example.com"
+  },
+  "cache": {
+    "adapter": "cloudflare",
+    "purgeOnPublish": true,
+    "prewarm": [
+      "/",
+      "/archive/"
+    ]
+  },
+  "deploy": {
+    "branch": "gh-pages"
+  },
+  "repo": "your-name/your-repo"
+}
