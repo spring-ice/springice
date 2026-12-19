@@ -21,6 +21,18 @@ function commentsHtml(data){
  if(!list.length)return '<p class="muted">暂无评论，来写第一条。</p>';
  return list.map(c=>`<div class="comment" data-id="${esc(c.id)}"><div class="chead"><span class="avatar">${esc((c.author?.name||"访")[0])}</span><strong>${esc(c.author?.name||"访客")}</strong><time>${fmtDate(c.created)}</time></div><p>${esc(c.content).replace(/\n/g,"<br>")}</p></div>`).join("\n");
 }
+function commentsSection(config,slug,cdata,returnPath){
+ if(!slug||config.comments?.enabled===false)return "";
+ const broker=config.broker?.url||"",repo=config.repo||"",mode=config.comments?.mode||"smart";
+ return `<section class="comments" data-slug="${esc(slug)}" data-version="${cdata?.version||0}" data-broker="${esc(broker)}" data-repo="${esc(repo)}" data-mode="${esc(mode)}">
+<h2>评论</h2><div class="clist">${commentsHtml(cdata)}</div>
+<form class="cform"><input name="name" placeholder="昵称（可选）" maxlength="30">
+<textarea name="content" placeholder="写下你的想法…" maxlength="2000" required></textarea>
+<div class="crow"><button type="submit">发表评论</button>
+<a class="login" href="${esc(broker)}/auth/github?return=${esc(returnPath)}">GitHub 登录后发表</a></div>
+<p class="cmsg muted">评论需 GitHub 登录提交，审核后公开。</p></form></section>
+<script src="/assets/comments.js" defer></script>`;
+}
 export function buildSite({config,posts=[],pages=[],commentsBySlug={},manifest={images:[]},theme,assetVersion="1"}){
  const files=new Map();
  const catSlug=n=>(config.categories||[]).find(c=>c.name===n)?.slug;
@@ -46,7 +58,7 @@ export function buildSite({config,posts=[],pages=[],commentsBySlug={},manifest={
      post:{...p,date:fmtDate(p.date),updated:fmtDate(p.updated||p.date),html,
        toc:toc.length?`<nav class="toc"><strong>目录</strong>${toc.map(t=>`<a class="lv${t.level}" href="#${t.id}">${esc(t.text)}</a>`).join("")}</nav>`:"",
        prev:prev?`<a href="${prev.url}">← ${esc(prev.title)}</a>`:"",next:next?`<a href="${next.url}">${esc(next.title)} →</a>`:""},
-     comments:{html:commentsHtml(cdata),slug:p.slug,version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
+     comments:{section:p.comments===false?"":commentsSection(config,p.slug,cdata,p.url),html:commentsHtml(cdata),slug:p.slug,version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
    files.set(`posts/${p.slug}/index.html`,fill(theme.templates.layout,{...base,content:body,
      page:{title:`${p.title} · ${site.title}`,description:p.summary||plainText(p.body).slice(0,120),canonical:site.url+p.url}}));
    files.set(`data/comments/${p.slug}.json`,JSON.stringify(cdata,null,2));
@@ -60,12 +72,14 @@ export function buildSite({config,posts=[],pages=[],commentsBySlug={},manifest={
    p.tags.forEach((t,i)=>{(tags.get(p.tagSlugs[i])||tags.set(p.tagSlugs[i],{name:t,items:[]}).get(p.tagSlugs[i])).items.push(p)})}
  for(const [slug,c] of cats)listPage(c.name,c.items,`category/${slug}/index.html`);
  for(const [slug,t] of tags)listPage("#"+t.name,t.items,`tag/${slug}/index.html`);
+ listPage("分类",published,"category/index.html");
+ listPage("标签",published,"tag/index.html");
  listPage("归档",published,"archive/index.html");
  for(const pg of pages){
    const d=pg.data||pg;const {html}=renderMarkdown(pg.body||"",manifest);
    const cdata=commentsBySlug[d.slug]||{slug:d.slug,version:0,comments:[]};
    const content=fill(theme.templates.page,{...base,page:{title:d.title,html},
-     comments:{html:commentsHtml(cdata),slug:d.slug,version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
+     comments:{section:d.comments?commentsSection(config,d.slug,cdata,`/${d.slug}/`):"",html:commentsHtml(cdata),slug:d.slug,version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
    files.set(`${d.slug}/index.html`,fill(theme.templates.layout,{...base,content,
      page:{title:`${d.title} · ${site.title}`,description:site.description,canonical:`${site.url}/${d.slug}/`}}));
    if(d.comments)files.set(`data/comments/${d.slug}.json`,JSON.stringify(cdata,null,2));
@@ -73,19 +87,19 @@ export function buildSite({config,posts=[],pages=[],commentsBySlug={},manifest={
  if(!pages.some(p=>(p.data||p).slug==="guestbook")){
    const cdata=commentsBySlug.guestbook||{slug:"guestbook",version:0,comments:[]};
    const content=fill(theme.templates.page,{...base,page:{title:"留言板",html:"<p>欢迎留言。</p>"},
-     comments:{html:commentsHtml(cdata),slug:"guestbook",version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
+     comments:{section:commentsSection(config,"guestbook",cdata,"/guestbook/"),html:commentsHtml(cdata),slug:"guestbook",version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
    files.set("guestbook/index.html",fill(theme.templates.layout,{...base,content,page:{title:`留言板 · ${site.title}`,description:site.description,canonical:site.url+"/guestbook/"}}));
    files.set("data/comments/guestbook.json",JSON.stringify(cdata,null,2));
  }
  const imgs=(manifest.images||[]).filter(i=>!i.deleted);
- const gallery=imgs.length?`<div class="gallery">${imgs.map(i=>`<figure><img src="https://img.springice.cc/media/${i.file}" alt="${esc(i.alt||"")}" width="${i.width}" height="${i.height}" loading="lazy"></figure>`).join("")}</div>`:'<p class="muted">暂无图片。</p>';
- files.set("gallery/index.html",page(theme.templates.page,{page:{title:"图库",html:gallery},comments:{html:"",slug:"",version:0,broker:"",repo:""}},"图库","","/gallery/"));
- files.set("search/index.html",page(theme.templates.page,{page:{title:"搜索",html:'<input id="q" class="searchbox" placeholder="搜索文章…" autocomplete="off"><div id="results"></div><script src="/assets/search.js" defer></script>'},comments:{html:"",slug:"",version:0,broker:"",repo:""}},"搜索","","/search/"));
+ const gallery=imgs.length?`<div class="gallery">${imgs.map(i=>`<figure><img src="${esc((config.media?.baseUrl||"/media").replace(/\/$/,""))}/${i.file}" alt="${esc(i.alt||"")}" width="${i.width}" height="${i.height}" loading="lazy"></figure>`).join("")}</div>`:'<p class="muted">暂无图片。</p>';
+ files.set("gallery/index.html",page(theme.templates.page,{page:{title:"图库",html:gallery},comments:{section:"",html:"",slug:"",version:0,broker:"",repo:""}},"图库","","/gallery/"));
+ files.set("search/index.html",page(theme.templates.page,{page:{title:"搜索",html:'<input id="q" class="searchbox" placeholder="搜索文章…" autocomplete="off"><div id="results"></div><script src="/assets/search.js" defer></script>'},comments:{section:"",html:"",slug:"",version:0,broker:"",repo:""}},"搜索","","/search/"));
  files.set("404.html",page(theme.templates["404"],{},"页面不存在","","/404.html"));
- const index={version:Date.now(),generated:new Date().toISOString(),posts:published.map(p=>({id:p.id,slug:p.slug,title:p.title,date:p.date,category:p.category,tags:p.tags,cover:p.cover||"",summary:p.summary||plainText(p.body).slice(0,120),pinned:!!p.pinned,url:p.url}))};
+ const index={version:Date.now(),generated:new Date().toISOString(),posts:published.map(p=>({id:p.id,slug:p.slug,title:p.title,date:p.date,category:p.category,categorySlug:p.categorySlug,tags:p.tags,tagSlugs:p.tagSlugs,cover:p.cover||"",summary:p.summary||plainText(p.body).slice(0,120),pinned:!!p.pinned,url:p.url}))};
  files.set("data/index.json",JSON.stringify(index,null,2));
  files.set("data/search.json",JSON.stringify(published.map(p=>({title:p.title,url:p.url,summary:p.summary||"",tags:p.tags,text:plainText(p.body).slice(0,2000)})),null,2));
- const urls=["/", "/archive/","/gallery/","/guestbook/","/search/",...published.map(p=>p.url),
+ const urls=["/","/archive/","/category/","/tag/","/gallery/","/guestbook/","/search/",...pages.map(pg=>`/${(pg.data||pg).slug}/`),...published.map(p=>p.url),
    ...[...cats.keys()].map(s=>`/category/${s}/`),...[...tags.keys()].map(s=>`/tag/${s}/`)];
  files.set("sitemap.xml",`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u=>`<url><loc>${site.url}${u}</loc></url>`).join("")}</urlset>`);
  files.set("atom.xml",`<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"><title>${esc(site.title)}</title><link href="${site.url}/"/><updated>${rfc3339(new Date())}</updated><id>${site.url}/</id>${published.map(p=>`<entry><title>${esc(p.title)}</title><link href="${site.url}${p.url}"/><id>${site.url}${p.url}</id><updated>${rfc3339(p.updated||p.date)}</updated><summary>${esc(p.summary||plainText(p.body).slice(0,120))}</summary></entry>`).join("")}</feed>`);

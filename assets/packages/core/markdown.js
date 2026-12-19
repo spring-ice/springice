@@ -4,7 +4,7 @@ function inline(s,manifest){
  s=s.replace(/`([^`]+)`/g,"<code>$1</code>");
  s=s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g,(m,alt,src)=>{
    const img=(manifest?.images||[]).find(i=>src.endsWith("/media/"+i.file));
-   const vs=img?.variants?.length?` srcset="${img.variants.map(v=>`https://img.springice.cc/media/${v.file} ${v.width}w`).join(", ")}, ${src} ${img.width}w" sizes="(max-width:760px) 100vw, 760px" width="${img.width}" height="${img.height}"`:"";
+   const vs=img?.variants?.length?` srcset="${img.variants.map(v=>`${src.replace(/\/media\/.*$/,"")}/media/${v.file} ${v.width}w`).join(", ")}, ${src} ${img.width}w" sizes="(max-width:760px) 100vw, 760px" width="${img.width}" height="${img.height}"`:"";
    return `<img src="${src}" alt="${alt}" loading="lazy"${vs}>`});
  s=s.replace(/\[([^\]]+)\]\((https?:[^)\s]+|\/[^)\s]*)\)/g,'<a href="$2">$1</a>');
  s=s.replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/(^|[^*])\*([^*]+)\*/g,"$1<em>$2</em>");

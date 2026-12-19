@@ -3,8 +3,10 @@ export async function sha16(bytes){
  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("").slice(0,16);
 }
 export function findByHash(manifest,hash){return (manifest?.images||[]).find(i=>i.hash===hash)}
-export function findReferences(sources,file){
- const hits=[];for(const [name,text] of Object.entries(sources))if(String(text).includes(file))hits.push(name);return hits;
+export function findReferences(sources,file,variants=[]){
+ const names=[file,...variants.map(v=>typeof v==="string"?v:v.file)].filter(Boolean);
+ const hits=[];for(const [name,text] of Object.entries(sources))
+   if(names.some(n=>String(text).includes(n)))hits.push(name);return hits;
 }
 export function parseManifest(text){
  const m=JSON.parse(text);

@@ -1,6 +1,6 @@
 {
-  "version": 1797670295893,
-  "generated": "2026-12-19T08:51:35.893Z",
+  "version": 1797674540405,
+  "generated": "2026-12-19T10:02:20.405Z",
   "posts": [
     {
       "id": "01J8Z3K7Q9X2M4N6P8R0T2V4W6",
@@ -8,7 +8,11 @@
       "title": "你好，春天的冰",
       "date": "2026-12-19T16:00:00+08:00",
       "category": "折腾记录",
+      "categorySlug": "tinkering",
       "tags": [
+        "博客"
+      ],
+      "tagSlugs": [
         "博客"
       ],
       "cover": "",

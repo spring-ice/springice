@@ -11,7 +11,8 @@ const hash=new URLSearchParams(location.hash.slice(1));
 if(hash.get("token")){token=hash.get("token");sessionStorage.setItem("si_token",token);history.replaceState(null,"",location.pathname)}
 let config=null,posts=[],manifest={version:1,images:[]},view="dashboard",editing=null;
 
-const IMG_REPO="spring-ice/springice-images",IMG_BASE="https://img.springice.cc";
+const imgRepo=()=>config?.media?.repo||"";
+const imgBase=()=>{try{return new URL(config?.media?.baseUrl||"").origin}catch{return location.origin}};
 const api=async(path,opts={},repo=RT.repo)=>{
  const r=await fetch(`https://api.github.com/repos/${repo}${path}`,{...opts,
   headers:{authorization:`Bearer ${token}`,accept:"application/vnd.github+json","content-type":"application/json",...(opts.headers||{})}});
@@ -20,15 +21,19 @@ const api=async(path,opts={},repo=RT.repo)=>{
 };
 const b64decode=s=>decodeURIComponent(escape(atob(s.replace(/\n/g,""))));
 const b64encode=s=>btoa(unescape(encodeURIComponent(s)));
+const bytesToB64=bytes=>{let s="";const CH=0x8000;for(let i=0;i<bytes.length;i+=CH)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+CH));return btoa(s)};
 async function getFile(path,branch="main",repo){const d=await api(`/contents/${path}?ref=${branch}`,{},repo);return{content:b64decode(d.content),sha:d.sha}}
 async function listDir(path,branch="main"){
  try{return await api(`/contents/${path}?ref=${branch}`)}catch{return[]}
 }
 
-// 待审评论在仓库 Issues（标签 springice-comment），console 直连 GitHub 审核，不经 broker。
+// 待审评论在仓库 Issues（标题前缀 [comment]，不依赖标签），console 直连 GitHub 审核，不经 broker。
+async function ensureCommentLabel(){
+ try{await api(`/labels`,{method:"POST",body:JSON.stringify({name:"springice-comment",color:"4db8e8",description:"SpringIce 待审评论"})})}catch{}
+}
 async function pendingIssues(){
- const items=await api(`/issues?state=open&labels=springice-comment&per_page=100`);
- return items.filter(i=>!i.pull_request).map(i=>{
+ const items=await api(`/issues?state=open&per_page=100`);
+ return items.filter(i=>!i.pull_request&&(i.title||"").startsWith("[comment] ")).map(i=>{
    let c=null;try{c=JSON.parse((i.body||"").match(/```json\n([\s\S]*?)\n```/)?.[1]||"null")}catch{}
    return{issue:i.number,comment:c};
  }).filter(x=>x.comment);
@@ -61,7 +66,7 @@ async function commitFiles(branch,files,message,deletes=[],repo){
 }
 async function loadAll(){
  config=JSON.parse((await getFile("content/config.json")).content);
- manifest=parseManifest((await getFile("manifest.json","main",IMG_REPO)).content);
+ manifest=parseManifest((await getFile("manifest.json","main",imgRepo())).content);
  const files=(await listDir("content/posts")).filter(f=>f.name.endsWith(".md"));
  posts=[];
  for(const f of files){const {content}=await getFile(f.path);posts.push({file:f.path,...parseFrontmatter(content)})}
@@ -74,7 +79,8 @@ async function loadTheme(name){
  return{templates,css:(await getFile(`${base}/assets/theme.css`)).content,
         js:(await getFile(`${base}/assets/theme.js`)).content};
 }
-async function renderAndPush(message){
+const GONE=`<!DOCTYPE html><meta charset="utf-8"><title>410</title><h1>410</h1><p>文章已下线。</p><p><a href="/">回首页</a></p>`;
+async function renderAndPush(message,extraFiles={},extraDeletes=[]){
  const theme=await loadTheme(config.theme?.name||"default");
  const pageFiles=(await listDir("content/pages")).filter(f=>f.name.endsWith(".md"));
  const pages=[];for(const f of pageFiles)pages.push(parseFrontmatter((await getFile(f.path)).content));
@@ -85,8 +91,27 @@ async function renderAndPush(message){
  const obj={};for(const [p,c] of files)obj[p]=c;
  obj["assets/comments.js"]=(await getFile("apps/web/src/comments.js")).content;
  obj["assets/search.js"]=(await getFile("apps/web/src/search.js")).content;
+ // console 成品随发布同步，避免后台与源码漂移
+ const runtime=JSON.stringify({broker:config.broker?.url||"",repo:config.repo||"",site:config.site.url});
+ obj["console.html"]=`<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">\n<title>SpringIce Console</title><link rel="stylesheet" href="/assets/console/console.css">\n<script>window.__SPRINGICE__=${runtime}</script>\n<script type="importmap">{"imports":{"@springice/core/":"/assets/packages/core/","@springice/comments/":"/assets/packages/comments/","@springice/media/":"/assets/packages/media/","@springice/cache/":"/assets/packages/cache/","@springice/theme-api/":"/assets/packages/theme-api/"}}</script>\n</head><body><div id="app"></div><script type="module" src="/assets/console/js/main.js"></script></body></html>\n`;
+ const copyTree=async(src,dst)=>{for(const f of await listDir(src)){
+   if(f.type==="dir")await copyTree(f.path,`${dst}/${f.name}`);
+   else if(f.type==="file")obj[`${dst}/${f.name}`]=(await getFile(f.path)).content;}};
+ await copyTree("apps/console","assets/console");
+ for(const pkg of ["core","theme-api","comments","media","cache"])await copyTree(`packages/${pkg}`,`assets/packages/${pkg}`);
  obj["CNAME"]=new URL(config.site.url).hostname+"\n";
- await commitFiles("gh-pages",obj,message);
+ Object.assign(obj,extraFiles);
+ // 清理残留：空分类/标签页删除，已下线文章页改 410
+ const deletes=[...extraDeletes];
+ try{
+   const tree=await api(`/git/trees/gh-pages?recursive=1`);
+   for(const e of tree.tree||[]){
+     if(e.type!=="blob"||obj[e.path]!==undefined)continue;
+     if(/^(category|tag)\/[^/]+\/index\.html$/.test(e.path))deletes.push(e.path);
+     else if(/^posts\/[^/]+\/index\.html$/.test(e.path))obj[e.path]=GONE;
+   }
+ }catch{}
+ await commitFiles("gh-pages",obj,message,[...new Set(deletes)].filter(d=>obj[d]===undefined));
  return obj;
 }
 function shell(body){
@@ -132,9 +157,7 @@ async function render(){
      try{
        await commitFiles("main",{},`post: delete ${p.data.title}`,[p.file,`content/comments/${p.data.slug}.json`]);
        posts=posts.filter(x=>x!==p);
-       const gone=`<!DOCTYPE html><meta charset="utf-8"><title>410</title><h1>410</h1><p>文章已下线。</p><p><a href="/">回首页</a></p>`;
-       await renderAndPush(`post: delete ${p.data.title}`);
-       await commitFiles("gh-pages",{[`posts/${p.data.slug}/index.html`]:gone},"post: 410 "+p.data.slug,[`data/comments/${p.data.slug}.json`]);
+       await renderAndPush(`post: delete ${p.data.title}`,{[`posts/${p.data.slug}/index.html`]:GONE},[`data/comments/${p.data.slug}.json`]);
        msg("已删除，列表与 sitemap 已同步。");render();
      }catch(e){msg("删除失败："+e.message)}
    });
@@ -149,18 +172,27 @@ async function render(){
    <div><label>分类</label><input id="cat" value="${esc(d.category||"")}"></div></div>
    <label>标签（逗号分隔）</label><input id="tags" value="${esc((d.tags||[]).join(","))}">
    <label>摘要</label><input id="summary" value="${esc(d.summary||"")}">
+   <label>封面图链接（可空）</label><input id="cover" value="${esc(d.cover||"")}">
    <div class="split"><div><label>正文 Markdown（草稿自动存本地）</label><textarea id="body">${esc(editing.body||"")}</textarea></div>
    <div><label>预览</label><div class="preview" id="prev"></div></div></div>
    <p class="row"><label style="margin:0"><input type="checkbox" id="draft" style="width:auto" ${d.draft?"checked":""}> 存为草稿</label>
    <span class="grow"></span><button class="primary" id="pub">发布</button></p><p class="msg" id="msg"></p>`);
    const bodyEl=document.getElementById("body"),prev=document.getElementById("prev");
-   const saved=localStorage.getItem("si_draft_"+(d.slug||"new"));
-   if(saved&&!editing.body)bodyEl.value=saved;
-   const upd=()=>{prev.innerHTML=renderMarkdown(bodyEl.value,manifest).html;localStorage.setItem("si_draft_"+(d.slug||"new"),bodyEl.value)};
-   bodyEl.oninput=upd;upd();
+   const draftKey="si_draft_"+(d.slug||"new");
+   try{const saved=JSON.parse(localStorage.getItem(draftKey)||"null");
+     if(saved){for(const id of ["title","slug","cat","tags","summary","cover"])if(saved[id]!=null)document.getElementById(id).value=saved[id];
+       if(saved.body&&!editing.body)bodyEl.value=saved.body;
+       if(saved.draft!=null)document.getElementById("draft").checked=!!saved.draft;}}catch{}
+   const upd=()=>{prev.innerHTML=renderMarkdown(bodyEl.value,manifest).html;
+     const snap={body:bodyEl.value,draft:document.getElementById("draft").checked};
+     for(const id of ["title","slug","cat","tags","summary","cover"])snap[id]=document.getElementById(id).value;
+     localStorage.setItem(draftKey,JSON.stringify(snap))};
+   bodyEl.oninput=upd;
+   for(const id of ["title","slug","cat","tags","summary","cover","draft"])document.getElementById(id).addEventListener("input",upd);
+   upd();
    document.getElementById("back").onclick=()=>{editing=null;render()};
    app.querySelectorAll("[data-ins]").forEach(b=>b.onclick=()=>{
-     const t={note:"\n:::note 提示\n内容\n:::\n",fold:"\n:::fold 展开\n内容\n:::\n",gallery:"\n:::gallery\n![图](https://img.springice.cc/media/)\n:::\n",code:"\n```js\n// code\n```\n"}[b.dataset.ins];
+     const t={note:"\n:::note 提示\n内容\n:::\n",fold:"\n:::fold 展开\n内容\n:::\n",gallery:"\n:::gallery\n![图](图片链接)\n:::\n",code:"\n```js\n// code\n```\n"}[b.dataset.ins];
      bodyEl.value+=t;upd()});
    document.getElementById("pub").onclick=async()=>{
      const title=document.getElementById("title").value.trim();
@@ -171,20 +203,27 @@ async function render(){
      const data={id:d.id||("01"+Date.now().toString(36).toUpperCase().padEnd(24,"0").slice(0,24)),
        title,slug,date:d.date||now,updated:now,category:document.getElementById("cat").value.trim()||"随笔",
        tags:document.getElementById("tags").value.split(",").map(s=>s.trim()).filter(Boolean),
-       summary:document.getElementById("summary").value.trim(),draft:document.getElementById("draft").checked,
-       pinned:!!d.pinned,comments:true};
+       summary:document.getElementById("summary").value.trim(),cover:document.getElementById("cover").value.trim(),
+       draft:document.getElementById("draft").checked,
+       pinned:!!d.pinned,comments:d.comments!==false};
      const fm=["---",`id: ${data.id}`,`title: ${title}`,`slug: ${slug}`,`date: ${data.date}`,`updated: ${now}`,
        `category: ${data.category}`,`tags: [${data.tags.join(", ")}]`,`summary: ${data.summary}`,
-       `draft: ${data.draft}`,`pinned: ${data.pinned}`,"comments: true","---",""].join("\n");
+       ...(data.cover?[`cover: ${data.cover}`]:[]),
+       `draft: ${data.draft}`,`pinned: ${data.pinned}`,`comments: ${data.comments}`,"---",""].join("\n");
      msg("保存源文件到 main…");
      try{
-       await commitFiles("main",{[`content/posts/${slug}.md`]:fm+bodyEl.value},`post: ${title}`);
-       const i=posts.findIndex(p=>p.data.slug===slug);
+       const oldSlug=d.slug&&d.slug!==slug?d.slug:null;
+       const mainDeletes=oldSlug&&editing.file?[`content/posts/${oldSlug}.md`]:[];
+       await commitFiles("main",{[`content/posts/${slug}.md`]:fm+bodyEl.value},`post: ${title}`,mainDeletes);
+       const i=posts.findIndex(p=>p.data.slug===(oldSlug||slug));
        const rec={file:`content/posts/${slug}.md`,data,body:bodyEl.value};
        if(i>=0)posts[i]=rec;else posts.unshift(rec);
        msg("渲染成品并推送 gh-pages…");
-       await renderAndPush(`post: ${title}`);
-       localStorage.removeItem("si_draft_"+(d.slug||"new"));
+       const extra={},extraDel=[];
+       if(oldSlug){extra[`posts/${oldSlug}/index.html`]=GONE;extraDel.push(`data/comments/${oldSlug}.json`)}
+       if(data.draft){extra[`posts/${slug}/index.html`]=GONE;extraDel.push(`data/comments/${slug}.json`)}
+       await renderAndPush(`post: ${title}`,extra,extraDel);
+       localStorage.removeItem(draftKey);
        msg(`已发布，正在上线（约 20 秒）：${RT.site}/posts/${slug}/\n缓存将精准清理：${affectedUrls("publish",{slug}).join(" ")}`);
        editing=null;setTimeout(render,1500);
      }catch(e){msg("发布失败（源可能已保存，可重试续跑）："+e.message)}
@@ -194,11 +233,11 @@ async function render(){
    const imgs=manifest.images;
    shell(`<p class="row"><input type="file" id="file" accept="image/*" multiple class="grow">
    <span class="muted">共 ${imgs.filter(i=>!i.deleted).length} 张 · ${(imgs.reduce((a,i)=>a+(i.size||0),0)/1048576).toFixed(2)} MB</span></p>
-   <p class="muted">拖拽/粘贴也可上传；自动清 EXIF、哈希命名、同图秒传。</p><p class="msg" id="msg"></p>
-   <div class="thumbs">${imgs.map((im,i)=>`<figure><img src="${IMG_BASE}/media/${im.file}" alt="${esc(im.alt||"")}">
+   <p class="muted">拖拽/粘贴也可上传；自动清 EXIF、哈希命名、同图秒传。回收站中原链接仍可达，彻底删除才失效。</p><p class="msg" id="msg"></p>
+   <div class="thumbs">${imgs.map((im,i)=>`<figure><img src="${imgBase()}/media/${im.file}" alt="${esc(im.alt||"")}">
    <figcaption class="muted">${esc(im.originalName||im.hash)}${im.deleted?" · 回收站":""}<br>
    <button class="btn" data-copy="${i}">复制 Markdown</button>
-   ${im.deleted?`<button class="btn" data-restore="${i}">恢复</button>`:`<button class="btn danger" data-del="${i}">删除</button>`}
+   ${im.deleted?`<button class="btn" data-restore="${i}">恢复</button> <button class="btn danger" data-purge="${i}">彻底删除</button>`:`<button class="btn danger" data-del="${i}">移入回收站</button>`}
    </figcaption></figure>`).join("")}</div>`);
    const upload=async file=>{
      const bmp=await createImageBitmap(file);
@@ -209,11 +248,11 @@ async function render(){
      const bytes=new Uint8Array(await blob.arrayBuffer());
      const hash=await sha16(bytes);
      const exist=findByHash(manifest,hash);
-     if(exist&&!exist.deleted){msg(`秒传：已存在 ${IMG_BASE}/media/${exist.file}`);return}
+     if(exist&&!exist.deleted){msg(`秒传：已存在 ${imgBase()}/media/${exist.file}`);return}
      const ext=isPhoto?"webp":"png",now=new Date();
      const dir=`${now.getFullYear()}/${String(now.getMonth()+1).padStart(2,"0")}`;
      const filePath=`${dir}/${hash}.${ext}`;
-     const toB64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+     const toB64=b=>bytesToB64(new Uint8Array(b));
      const filesMain={[`media/${filePath}`]:{base64:toB64(bytes)}};
      const variants=[];
      for(const wdt of [400,800,1200])if(bmp.width>wdt){
@@ -228,8 +267,8 @@ async function render(){
        uploaded:now.toISOString(),deleted:null};
      if(exist)Object.assign(exist,entry);else manifest.images.push(entry);
      filesMain["manifest.json"]=JSON.stringify(manifest,null,2);
-     msg("上传到图床仓…");await commitFiles("main",filesMain,`media: ${file.name}`,[],IMG_REPO);
-     msg(`已上线：${IMG_BASE}/media/${filePath}`);
+     msg("上传到图床仓…");await commitFiles("main",filesMain,`media: ${file.name}`,[],imgRepo());
+     msg(`已上线：${imgBase()}/media/${filePath}`);
    };
    const handle=async list=>{for(const f of list){try{await upload(f)}catch(e){msg("上传失败："+e.message)}}render()};
    document.getElementById("file").onchange=e=>handle(e.target.files);
@@ -237,19 +276,28 @@ async function render(){
    app.ondragover=e=>e.preventDefault();
    app.ondrop=e=>{e.preventDefault();handle(e.dataTransfer.files)};
    app.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{
-     const im=imgs[+b.dataset.copy];navigator.clipboard.writeText(`![${im.alt||""}](${IMG_BASE}/media/${im.file})`);msg("已复制 Markdown 链接")});
+     const im=imgs[+b.dataset.copy];navigator.clipboard.writeText(`![${im.alt||""}](${imgBase()}/media/${im.file})`);msg("已复制 Markdown 链接")});
    app.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{
      const im=imgs[+b.dataset.del];
-     const sources={};posts.forEach(p=>sources[p.file]=p.body);sources["config"]=JSON.stringify(config);
-     const refs=findReferences(sources,im.file);
+     const sources={};posts.forEach(p=>sources[p.file]=p.body+" "+(p.data.cover||""));
+     for(const f of (await listDir("content/pages")).filter(f=>f.name.endsWith(".md")))
+       sources[f.path]=(await getFile(f.path)).content;
+     sources["config"]=JSON.stringify(config);
+     const refs=findReferences(sources,im.file,im.variants||[]);
      if(refs.length)return msg(`不能删除，仍被引用：${refs.join(", ")}`);
      im.deleted=new Date().toISOString();
      const m=JSON.stringify(manifest,null,2);
-     await commitFiles("main",{"manifest.json":m},"media: recycle "+im.hash,[],IMG_REPO);render()});
+     await commitFiles("main",{"manifest.json":m},"media: recycle "+im.hash,[],imgRepo());render()});
+   app.querySelectorAll("[data-purge]").forEach(b=>b.onclick=async()=>{
+     const im=imgs[+b.dataset.purge];
+     if(!confirm("彻底删除后原链接失效，不可恢复。继续？"))return;
+     manifest.images=manifest.images.filter(x=>x!==im);
+     const dels=[`media/${im.file}`,...(im.variants||[]).map(v=>`media/${v.file}`)];
+     await commitFiles("main",{"manifest.json":JSON.stringify(manifest,null,2)},"media: purge "+im.hash,dels,imgRepo());render()});
    app.querySelectorAll("[data-restore]").forEach(b=>b.onclick=async()=>{
      const im=imgs[+b.dataset.restore];im.deleted=null;
      const m=JSON.stringify(manifest,null,2);
-     await commitFiles("main",{"manifest.json":m},"media: restore "+im.hash,[],IMG_REPO);render()});
+     await commitFiles("main",{"manifest.json":m},"media: restore "+im.hash,[],imgRepo());render()});
  }
  else if(view==="comments"){
    shell(`<h3>待审队列</h3><div id="pending" class="muted">加载中…</div><p class="msg" id="msg"></p>
@@ -258,6 +306,7 @@ async function render(){
      return`<option value="${v}" ${config.comments.mode===v?"selected":""}>${l}</option>`}).join("")}</select>
    <button class="btn" id="saveMode">保存</button></p>`);
    try{
+     await ensureCommentLabel();
      const items=await pendingIssues();
      document.getElementById("pending").innerHTML=items.length?items.map(({issue,comment:c})=>
       `<div class="card" style="margin:10px 0"><strong>${esc(c.author?.name||"访客")}</strong>

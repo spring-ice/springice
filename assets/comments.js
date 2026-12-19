@@ -1,6 +1,6 @@
 // 评论前端：Worker 只鉴权发凭证；提交由前端拿 GitHub 凭证直写仓库 Issues 待审队列。
 // 智能审核规则在前端先执行（与 packages/comments 同规则），仓库校验兜底（validate.mjs）。
-// 待审只在仓库 Issues（标签 springice-comment），不进公开成品 data/comments；
+// 待审只在仓库 Issues（标题前缀 [comment]，标签仅作辅助），不进公开成品 data/comments；
 // 站长在 console 审核通过后，前端直写已通过评论到 main + gh-pages 并关闭 Issue。
 const sec=document.querySelector(".comments[data-slug]");
 if(sec&&sec.dataset.slug){
@@ -17,13 +17,16 @@ if(sec&&sec.dataset.slug){
  fetch(`/data/comments/${slug}.json`,{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(d=>{
    if(d&&d.version>Number(sec.dataset.version||0))render(d.comments)}).catch(()=>{});
  // 与 packages/comments/index.js 保持一致的智能审核规则
- const judge=({content,provider,recentCount})=>{
+ const judge=({content,provider,recentCount,mode})=>{
    const text=String(content).trim();
    if(!text||text.length>2000)return{status:"rejected",reason:"内容为空或过长"};
-   if(["加微信","加QQ","博彩","代开发票"].some(w=>text.includes(w)))return{status:"rejected",reason:"命中违禁词"};
-   const links=(text.match(/https?:\/\//g)||[]).length;
+   const norm=text.toLowerCase().replace(/[\s\-_.·]/g,"");
+   if(["加微信","加qq","博彩","代开发票"].some(w=>norm.includes(w)))return{status:"rejected",reason:"命中违禁词"};
+   const links=(text.match(/https?:\/\/|www\./gi)||[]).length;
    if(links>=3)return{status:"rejected",reason:"链接过多"};
    if(recentCount>=2)return{status:"rejected",reason:"发表太频繁"};
+   if(mode==="manual")return{status:"pending",reason:"人工审核模式"};
+   if(mode==="auto")return{status:"approved"};
    if(provider!=="github"&&links>=1)return{status:"pending",reason:"访客含链接"};
    if(/广告|推广|优惠|赚钱/.test(text))return{status:"pending",reason:"疑似推广"};
    return{status:"approved"};
@@ -35,7 +38,7 @@ if(sec&&sec.dataset.slug){
    const provider=sessionStorage.getItem("si_provider")||"guest";
    const name=sessionStorage.getItem("si_name")||form.name.value.trim()||"访客";
    const recent=Number(sessionStorage.getItem("si_recent")||0);
-   const verdict=judge({content,provider,recentCount:recent});
+   const verdict=judge({content,provider,recentCount:recent,mode:sec.dataset.mode||"smart"});
    if(verdict.status==="rejected"){msg.textContent=verdict.reason;return}
    if(!token||provider!=="github"){
      msg.textContent="评论直写仓库需要 GitHub 登录凭证，请先点 GitHub 登录。";return;
