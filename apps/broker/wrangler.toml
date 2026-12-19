@@ -1,7 +1,15 @@
 name = "springice-oauth-broker"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
-# 只负责鉴权：登录回调、换票、发临时凭证。不接收评论、不写仓库、无 KV。
-# 密钥用 wrangler secret put 设置：GH_CLIENT_ID/GH_CLIENT_SECRET、LINUXDO_CLIENT_ID/LINUXDO_CLIENT_SECRET。
+# 鉴权 + 评论代写三通道（GitHub/Linux.do/访客），风险分审核，待审进 KV。
+# 密钥用 wrangler secret put 设置，不进仓库：
+# GH_CLIENT_ID/GH_CLIENT_SECRET、LINUXDO_CLIENT_ID/LINUXDO_CLIENT_SECRET、
+# COMMENT_SESSION_SECRET、GITHUB_APP_ID/GITHUB_APP_PRIVATE_KEY/GITHUB_INSTALLATION_ID。
 [vars]
 SITE_URL = "https://blog.springice.cc"
+ALLOWED_ORIGINS = "https://blog.springice.cc"
+COMMENTS_REPO = "spring-ice/springice"
+OWNER_LOGIN = "spring-ice"
+[[kv_namespaces]]
+binding = "COMMENTS_KV"
+id = "81aa442a1bb04536a2b6321c121a6f7c"

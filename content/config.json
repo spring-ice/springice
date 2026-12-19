@@ -32,6 +32,18 @@
       "href": "/guestbook/"
     },
     {
+      "label": "动态",
+      "href": "/dynamics/"
+    },
+    {
+      "label": "项目",
+      "href": "/projects/"
+    },
+    {
+      "label": "友链",
+      "href": "/friends/"
+    },
+    {
       "label": "搜索",
       "href": "/search/"
     },
@@ -54,7 +66,9 @@
     "enabled": true,
     "mode": "smart",
     "providers": [
-      "github"
+      "github",
+      "linuxdo",
+      "guest"
     ]
   },
   "media": {

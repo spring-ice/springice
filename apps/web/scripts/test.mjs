@@ -22,22 +22,25 @@ assert(files.get("sitemap.xml").includes("hello-springice"));
 assert(!files.get("data/index.json").includes("pending"));
 console.log("tests ok");
 
-// broker 只鉴权：healthz 标明 auth-only，评论内容接口不存在
+// broker 代写三通道：healthz 标明 broker，评论接口存在且有来源/鉴权门
 const broker=(await import("../../broker/src/index.js")).default;
-const env={SITE_URL:"https://blog.example.com",GH_CLIENT_ID:"x",LINUXDO_CLIENT_ID:"y"};
+const env={SITE_URL:"https://blog.example.com",GH_CLIENT_ID:"x",LINUXDO_CLIENT_ID:"y",COMMENTS_REPO:"a/b",GITHUB_APP_PRIVATE_KEY:"x"};
 const hz=await broker.fetch(new Request("https://auth.example.com/healthz"),env);
-const hzj=await hz.json();assert(hzj.ok&&hzj.role==="auth-only");
-for(const path of ["/comments","/comments/pending","/comments/moderate"]){
- const r=await broker.fetch(new Request("https://auth.example.com"+path,{method:"POST",body:"{}"}),env);
- assert(r.status===404,path+" should 404");
-}
+const hzj=await hz.json();assert(hzj.ok&&hzj.role==="broker"&&hzj.features.includes("guest"));
+const noOrigin=await broker.fetch(new Request("https://auth.example.com/comments",{method:"POST",body:"{}"}),env);
+assert(noOrigin.status===403);
+const pendingNoAuth=await broker.fetch(new Request("https://auth.example.com/comments/pending",
+ {headers:{origin:"https://blog.example.com"}}),env);
+assert(pendingNoAuth.status===401);
+const linuxdo=await broker.fetch(new Request("https://auth.example.com/auth/linuxdo?return=/posts/a/"),env);
+assert(linuxdo.status===302&&linuxdo.headers.get("location").includes("connect.linux.do"));
 const login=await broker.fetch(new Request("https://auth.example.com/auth/github?return=/console.html"),env);
 assert(login.status===302&&login.headers.get("location").includes("github.com/login/oauth"));
 assert(decodeURIComponent(login.headers.get("location")).includes("redirect_uri=https://blog.example.com/console.html"));
 assert(!login.headers.get("location").includes("scope=public_repo"));
 const evil=await broker.fetch(new Request("https://auth.example.com/auth/github?return=//evil.example"),env);
 assert(!decodeURIComponent(evil.headers.get("location")).includes("evil.example"));
-console.log("broker auth-only ok");
+console.log("broker three-channel ok");
 
 // 修复回归：大图分块 base64、审核绕过、中文标签、根列表、sitemap about、空评论表单
 const bytesToB64=b=>{let s="";const CH=0x8000;for(let i=0;i<b.length;i+=CH)s+=String.fromCharCode.apply(null,b.subarray(i,i+CH));return btoa(s)};
@@ -62,7 +65,7 @@ assert(prewarmOrder(["https://img.example.com/manifest.json","/"]).includes("htt
 assert(files.get("gallery/index.html").includes("manifest.json"));
 console.log("regression ok");
 assert(files.get("posts/hello-springice/index.html").includes('data-mode="smart"'));
-assert(!files.get("posts/hello-springice/index.html").includes("Linux.do 登录"));
+assert(files.get("posts/hello-springice/index.html").includes("访客均可评论"));
 
 // 登录回归：GitHub App 回调直达 console.html?code= 时 console 必须换票，不能停登录卡
 const consoleMain=fs.readFileSync("apps/console/js/main.js","utf8");

@@ -26,11 +26,13 @@ function commentsSection(config,slug,cdata,returnPath,assetVersion="1"){
  const broker=config.broker?.url||"",repo=config.repo||"",mode=config.comments?.mode||"smart";
  return `<section class="comments" data-slug="${esc(slug)}" data-version="${cdata?.version||0}" data-broker="${esc(broker)}" data-repo="${esc(repo)}" data-mode="${esc(mode)}">
 <h2>评论</h2><div class="clist">${commentsHtml(cdata)}</div>
-<form class="cform"><input name="name" placeholder="昵称（可选）" maxlength="30">
+<form class="cform"><p class="cwho muted"></p>
+<div class="cguest"><input name="name" placeholder="昵称（访客必填）" maxlength="30">
+<input name="email" type="email" placeholder="邮箱（可选，不公开）" maxlength="120">
+<input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"></div>
 <textarea name="content" placeholder="写下你的想法…" maxlength="2000" required></textarea>
-<div class="crow"><button type="submit">发表评论</button>
-<a class="login" href="${esc(broker)}/auth/github?return=${esc(returnPath)}">GitHub 登录后发表</a></div>
-<p class="cmsg muted">评论需 GitHub 登录提交，审核后公开。</p></form></section>
+<div class="crow"><button type="submit">发表评论</button></div>
+<p class="cmsg muted">GitHub / Linux.do 登录或访客均可评论，低风险自动公开，其余审核后公开。</p></form></section>
 <script src="/assets/comments.js?v=${assetVersion}" defer></script>`;
 }
 export function buildSite({config,posts=[],pages=[],commentsBySlug={},manifest={images:[]},theme,assetVersion="1"}){
