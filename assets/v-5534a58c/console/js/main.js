@@ -406,4 +406,7 @@ async function render(){
      const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="springice-export.json";a.click()};
  }
 }
-if(query.get("code")&&!token)exchangeCode();else render();
+// 已登录时评论登录回跳也带 code+state：直接跳回原页，别停在后台（凭证已在 sessionStorage）。
+if(query.get("code")&&token){const back=query.get("state")||"";
+ if(back.startsWith("/")&&!back.startsWith("//")&&back!=="/console.html")location.replace(back);else render()}
+else if(query.get("code"))exchangeCode();else render();
