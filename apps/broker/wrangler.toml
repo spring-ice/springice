@@ -1,7 +1,7 @@
-name = "springice-broker"
+name = "springice-oauth-broker"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
 # 只负责鉴权：登录回调、换票、发临时凭证。不接收评论、不写仓库、无 KV。
 # 密钥用 wrangler secret put 设置：GH_CLIENT_ID/GH_CLIENT_SECRET、LINUXDO_CLIENT_ID/LINUXDO_CLIENT_SECRET。
 [vars]
-SITE_URL = "https://blog.example.com"
+SITE_URL = "https://blog.springice.cc"
