@@ -1,25 +1,61 @@
+// 评论前端：Worker 只鉴权发凭证；提交由前端拿 GitHub 凭证直写仓库 Issues 待审队列。
+// 智能审核规则在前端先执行（与 packages/comments 同规则），仓库校验兜底（validate.mjs）。
+// 待审只在仓库 Issues（标签 springice-comment），不进公开成品 data/comments；
+// 站长在 console 审核通过后，前端直写已通过评论到 main + gh-pages 并关闭 Issue。
 const sec=document.querySelector(".comments[data-slug]");
 if(sec&&sec.dataset.slug){
- const slug=sec.dataset.slug,broker=sec.dataset.broker,list=sec.querySelector(".clist");
+ const slug=sec.dataset.slug,repo=sec.dataset.repo,list=sec.querySelector(".clist");
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const hash=new URLSearchParams(location.hash.slice(1));
+ if(hash.get("token")){
+   sessionStorage.setItem("si_token",hash.get("token"));
+   sessionStorage.setItem("si_provider",hash.get("provider")||"github");
+   sessionStorage.setItem("si_name",hash.get("name")||"");
+   history.replaceState(null,"",location.pathname);
+ }
  const render=cs=>{list.innerHTML=cs.length?cs.map(c=>`<div class="comment"><div class="chead"><span class="avatar">${esc((c.author?.name||"访")[0])}</span><strong>${esc(c.author?.name||"访客")}</strong><time>${String(c.created||"").slice(0,10)}</time></div><p>${esc(c.content).replace(/\n/g,"<br>")}</p></div>`).join(""):'<p class="muted">暂无评论，来写第一条。</p>'};
  fetch(`/data/comments/${slug}.json`,{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(d=>{
    if(d&&d.version>Number(sec.dataset.version||0))render(d.comments)}).catch(()=>{});
+ // 与 packages/comments/index.js 保持一致的智能审核规则
+ const judge=({content,provider,recentCount})=>{
+   const text=String(content).trim();
+   if(!text||text.length>2000)return{status:"rejected",reason:"内容为空或过长"};
+   if(["加微信","加QQ","博彩","代开发票"].some(w=>text.includes(w)))return{status:"rejected",reason:"命中违禁词"};
+   const links=(text.match(/https?:\/\//g)||[]).length;
+   if(links>=3)return{status:"rejected",reason:"链接过多"};
+   if(recentCount>=2)return{status:"rejected",reason:"发表太频繁"};
+   if(provider!=="github"&&links>=1)return{status:"pending",reason:"访客含链接"};
+   if(/广告|推广|优惠|赚钱/.test(text))return{status:"pending",reason:"疑似推广"};
+   return{status:"approved"};
+ };
  const form=sec.querySelector(".cform"),msg=sec.querySelector(".cmsg");
  form?.addEventListener("submit",async e=>{e.preventDefault();
-   const name=form.name.value.trim(),content=form.content.value.trim();if(!content)return;
+   const content=form.content.value.trim();if(!content)return;
+   const token=sessionStorage.getItem("si_token")||"";
+   const provider=sessionStorage.getItem("si_provider")||"guest";
+   const name=sessionStorage.getItem("si_name")||form.name.value.trim()||"访客";
+   const recent=Number(sessionStorage.getItem("si_recent")||0);
+   const verdict=judge({content,provider,recentCount:recent});
+   if(verdict.status==="rejected"){msg.textContent=verdict.reason;return}
+   if(!token||provider!=="github"){
+     msg.textContent="评论直写仓库需要 GitHub 登录凭证，请先点 GitHub 登录。";return;
+   }
    msg.textContent="提交中…";
+   const comment={id:"c_"+Date.now().toString(36),slug,parentId:null,
+     author:{name,provider,avatar:""},content,created:new Date().toISOString(),
+     status:verdict.status,reason:verdict.reason||""};
    try{
-     const identity=JSON.parse(sessionStorage.getItem("si_identity")||"null");
-     const r=await fetch(`${broker}/comments`,{method:"POST",headers:{"content-type":"application/json"},
-       body:JSON.stringify({slug,content,name,identity})});
-     const d=await r.json();
-     if(d.status==="approved"&&d.comment){const el=document.createElement("div");el.innerHTML="";
-       const cur=list.querySelector(".muted");if(cur)list.innerHTML="";
-       list.insertAdjacentHTML("beforeend",`<div class="comment"><div class="chead"><span class="avatar">${esc((d.comment.author?.name||name||"访")[0])}</span><strong>${esc(d.comment.author?.name||name||"访客")}</strong></div><p>${esc(d.comment.content).replace(/\n/g,"<br>")}</p></div>`);
-       msg.textContent="已发表。";form.content.value=""}
-     else if(d.status==="pending"){msg.textContent="已提交，等待审核。";form.content.value=""}
-     else msg.textContent=d.reason||"提交失败，请稍后再试。";
-   }catch{msg.textContent="网络异常，请稍后再试。"}
+     const r=await fetch(`https://api.github.com/repos/${repo}/issues`,{method:"POST",
+       headers:{authorization:`Bearer ${token}`,accept:"application/vnd.github+json","content-type":"application/json"},
+       body:JSON.stringify({title:`[comment] ${slug}`,labels:["springice-comment",verdict.status],
+         body:"```json\n"+JSON.stringify(comment,null,2)+"\n```"})});
+     if(!r.ok)throw new Error("github "+r.status);
+     sessionStorage.setItem("si_recent",String(recent+1));
+     setTimeout(()=>sessionStorage.setItem("si_recent","0"),60000);
+     const cur=list.querySelector(".muted");if(cur)list.innerHTML="";
+     list.insertAdjacentHTML("beforeend",`<div class="comment"><div class="chead"><span class="avatar">${esc(name[0])}</span><strong>${esc(name)}</strong></div><p>${esc(content).replace(/\n/g,"<br>")}</p></div>`);
+     msg.textContent=verdict.status==="approved"?"已发表，站长同步后其他访客可见。":"已提交，等待审核。";
+     form.content.value="";
+   }catch{msg.textContent="提交失败，请重新 GitHub 登录后再试。"}
  });
 }
