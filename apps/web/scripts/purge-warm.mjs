@@ -10,7 +10,13 @@ if(!urls){
     for(const p of idx.posts||[])
       for(const u of affectedUrls("publish",{slug:p.slug,categorySlug:p.categorySlug,tagSlugs:p.tagSlugs}))set.add(u);
   }catch(e){console.log("index fetch fail",e.message)}
-  for(const u of ["/console.html","/assets/comments.js","/assets/search.js","/assets/theme.css","/assets/theme.js"])set.add(u);urls=[...set];
+  for(const u of ["/console.html","/assets/comments.js","/assets/search.js","/assets/theme.css","/assets/theme.js"])set.add(u);
+  // 独立图床 manifest 边缘长缓存，上传后靠精准清理+预热及时更新，不等 TTL
+  try{
+    const cfg=JSON.parse(await (await import("node:fs")).promises.readFile("content/config.json","utf8"));
+    if(cfg.media?.manifestUrl){set.add(cfg.media.manifestUrl);set.add(new URL(cfg.media.manifestUrl).origin+"/")}
+  }catch(e){console.log("config read fail",e.message)}
+  urls=[...set];
 }
 const abs=u=>u.startsWith("http")?u:site+u;
 const zone=process.env.CF_ZONE_ID,token=process.env.CF_PURGE_TOKEN;

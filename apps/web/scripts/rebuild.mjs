@@ -12,7 +12,13 @@ const loadDir=dir=>fs.existsSync(path.join(root,dir))?fs.readdirSync(path.join(r
 const posts=loadDir("content/posts"),pages=loadDir("content/pages");
 const commentsBySlug={};const cdir=path.join(root,"content/comments");
 if(fs.existsSync(cdir))for(const f of fs.readdirSync(cdir))if(f.endsWith(".json"))commentsBySlug[f.replace(".json","")]=JSON.parse(read(`content/comments/${f}`));
-const manifest=JSON.parse(read("media/manifest.json"));
+let manifest=JSON.parse(read("media/manifest.json"));
+if(config.media?.manifestUrl){
+ try{
+  const r=await fetch(config.media.manifestUrl,{signal:AbortSignal.timeout(8000),cache:"no-store"});
+  if(r.ok){const m=await r.json();if(Array.isArray(m.images))manifest=m}
+ }catch(e){console.warn("warn: img manifest unreachable, use local:",e.message)}
+}
 const assetFiles=["apps/web/src/comments.js","apps/web/src/search.js"];
 const walk=d=>fs.readdirSync(path.join(root,d),{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(`${d}/${e.name}`):[`${d}/${e.name}`]);
 for(const d of ["apps/console","packages/core","packages/theme-api","packages/comments","packages/media","packages/cache"])assetFiles.push(...walk(d));

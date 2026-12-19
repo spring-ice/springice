@@ -17,5 +17,5 @@ export function affectedUrls(event,post={}){
 }
 export function prewarmOrder(urls){
  const rank=u=>u==="/"?0:u.startsWith("/posts/")?1:u==="/archive/"?2:3;
- return [...urls].filter(u=>u.endsWith("/")).sort((a,b)=>rank(a)-rank(b));
+ return [...urls].filter(u=>u.endsWith("/")||u.endsWith(".json")).sort((a,b)=>rank(a)-rank(b));
 }

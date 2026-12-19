@@ -13,6 +13,8 @@ let config=null,posts=[],manifest={version:1,images:[]},view="dashboard",editing
 
 const imgRepo=()=>config?.media?.repo||"";
 const imgBase=()=>{try{return new URL(config?.media?.baseUrl||"").origin}catch{return location.origin}};
+// 图床变更后触发精准清理+预热（purge-warm 含 img manifest），访客图库及时更新不等缓存 TTL
+const triggerPurge=async()=>{try{await api(`/actions/workflows/purge-warm.yml/dispatches`,{method:"POST",body:JSON.stringify({ref:"main"})})}catch{}};
 const api=async(path,opts={},repo=RT.repo)=>{
  const r=await fetch(`https://api.github.com/repos/${repo}${path}`,{...opts,
   headers:{authorization:`Bearer ${token}`,accept:"application/vnd.github+json","content-type":"application/json",...(opts.headers||{})}});
@@ -267,7 +269,7 @@ async function render(){
        uploaded:now.toISOString(),deleted:null};
      if(exist)Object.assign(exist,entry);else manifest.images.push(entry);
      filesMain["manifest.json"]=JSON.stringify(manifest,null,2);
-     msg("上传到图床仓…");await commitFiles("main",filesMain,`media: ${file.name}`,[],imgRepo());
+     msg("上传到图床仓…");await commitFiles("main",filesMain,`media: ${file.name}`,[],imgRepo());triggerPurge();
      msg(`已上线：${imgBase()}/media/${filePath}`);
    };
    const handle=async list=>{for(const f of list){try{await upload(f)}catch(e){msg("上传失败："+e.message)}}render()};
@@ -287,17 +289,17 @@ async function render(){
      if(refs.length)return msg(`不能删除，仍被引用：${refs.join(", ")}`);
      im.deleted=new Date().toISOString();
      const m=JSON.stringify(manifest,null,2);
-     await commitFiles("main",{"manifest.json":m},"media: recycle "+im.hash,[],imgRepo());render()});
+     await commitFiles("main",{"manifest.json":m},"media: recycle "+im.hash,[],imgRepo());triggerPurge();render()});
    app.querySelectorAll("[data-purge]").forEach(b=>b.onclick=async()=>{
      const im=imgs[+b.dataset.purge];
      if(!confirm("彻底删除后原链接失效，不可恢复。继续？"))return;
      manifest.images=manifest.images.filter(x=>x!==im);
      const dels=[`media/${im.file}`,...(im.variants||[]).map(v=>`media/${v.file}`)];
-     await commitFiles("main",{"manifest.json":JSON.stringify(manifest,null,2)},"media: purge "+im.hash,dels,imgRepo());render()});
+     await commitFiles("main",{"manifest.json":JSON.stringify(manifest,null,2)},"media: purge "+im.hash,dels,imgRepo());triggerPurge();render()});
    app.querySelectorAll("[data-restore]").forEach(b=>b.onclick=async()=>{
      const im=imgs[+b.dataset.restore];im.deleted=null;
      const m=JSON.stringify(manifest,null,2);
-     await commitFiles("main",{"manifest.json":m},"media: restore "+im.hash,[],imgRepo());render()});
+     await commitFiles("main",{"manifest.json":m},"media: restore "+im.hash,[],imgRepo());triggerPurge();render()});
  }
  else if(view==="comments"){
    shell(`<h3>待审队列</h3><div id="pending" class="muted">加载中…</div><p class="msg" id="msg"></p>
