@@ -10,7 +10,7 @@ if(!urls){
     for(const p of idx.posts||[])
       for(const u of affectedUrls("publish",{slug:p.slug,categorySlug:p.categorySlug,tagSlugs:p.tagSlugs}))set.add(u);
   }catch(e){console.log("index fetch fail",e.message)}
-  urls=[...set];
+  for(const u of ["/console.html","/assets/comments.js","/assets/search.js","/assets/theme.css","/assets/theme.js"])set.add(u);urls=[...set];
 }
 const abs=u=>u.startsWith("http")?u:site+u;
 const zone=process.env.CF_ZONE_ID,token=process.env.CF_PURGE_TOKEN;
