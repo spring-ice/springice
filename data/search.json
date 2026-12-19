@@ -7,5 +7,14 @@
       "博客"
     ],
     "text": "这里是 SpringIce 的博客。 以后折腾的东西、踩过的坑、想记下来的日常，都会写在这里。 :::note 站点还在完善中，功能会一点点补齐。 :::"
+  },
+  {
+    "title": "闭环测试（将删除）",
+    "url": "/posts/closed-loop-test/",
+    "summary": "功能闭环验证用，验证后删除。",
+    "tags": [
+      "测试"
+    ],
+    "text": "这是一篇闭环测试文章，验证发文、图床引用、搜索与缓存，验证后删除。 springice test https://img.springice.cc/media/2026/12/a638a58b492566be.png"
   }
 ]
