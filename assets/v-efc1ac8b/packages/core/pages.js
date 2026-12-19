@@ -92,7 +92,15 @@ export function buildSite({config,posts=[],pages=[],commentsBySlug={},manifest={
    files.set("data/comments/guestbook.json",JSON.stringify(cdata,null,2));
  }
  const imgs=(manifest.images||[]).filter(i=>!i.deleted);
- const gallery=imgs.length?`<div class="gallery">${imgs.map(i=>`<figure><img src="${esc((config.media?.baseUrl||"/media").replace(/\/$/,""))}/${i.file}" alt="${esc(i.alt||"")}" width="${i.width}" height="${i.height}" loading="lazy"></figure>`).join("")}</div>`:'<p class="muted">暂无图片。</p>';
+ const mediaBase=(config.media?.baseUrl||"/media").replace(/\/$/,"");
+ const galleryStatic=imgs.length?`<div class="gallery">${imgs.map(i=>`<figure><img src="${esc(mediaBase)}/${i.file}" alt="${esc(i.alt||"")}" width="${i.width}" height="${i.height}" loading="lazy"></figure>`).join("")}</div>`:'<p class="muted">暂无图片。</p>';
+ // 图库访客侧直读图床 manifest（上传后 purge+预热即更新），静态内容只作首屏/无 JS 兜底
+ const gallery=config.media?.manifestUrl?`<div id="gallery-live">${galleryStatic}</div><script>
+fetch(${JSON.stringify(config.media.manifestUrl)}).then(r=>r.json()).then(m=>{
+ const imgs=(m.images||[]).filter(i=>!i.deleted);const el=document.getElementById("gallery-live");if(!el)return;
+ el.innerHTML=imgs.length?'<div class="gallery">'+imgs.map(i=>'<figure><img src="${esc(mediaBase)}/'+i.file+'" alt="'+(i.alt||"").replace(/"/g,"&quot;")+'" width="'+i.width+'" height="'+i.height+'" loading="lazy"></figure>').join("")+"</div>":'<p class="muted">暂无图片。</p>';
+}).catch(()=>{});
+</script>`:galleryStatic;
  files.set("gallery/index.html",page(theme.templates.page,{page:{title:"图库",html:gallery},comments:{section:"",html:"",slug:"",version:0,broker:"",repo:""}},"图库","","/gallery/"));
  files.set("search/index.html",page(theme.templates.page,{page:{title:"搜索",html:`<input id="q" class="searchbox" placeholder="搜索文章…" autocomplete="off"><div id="results"></div><script src="/assets/search.js?v=${assetVersion}" defer></script>`},comments:{section:"",html:"",slug:"",version:0,broker:"",repo:""}},"搜索","","/search/"));
  files.set("404.html",page(theme.templates["404"],{},"页面不存在","","/404.html"));
