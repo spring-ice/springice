@@ -2,12 +2,4 @@
 <div class="meta"><time>{{post.date}}</time><span>{{post.category}}</span></div>
 {{post.toc}}<div class="body">{{post.html}}</div>
 <nav class="prevnext"><span>{{post.prev}}</span><span>{{post.next}}</span></nav></article>
-<section class="comments" data-slug="{{comments.slug}}" data-version="{{comments.version}}" data-broker="{{comments.broker}}" data-repo="{{comments.repo}}">
-<h2>评论</h2><div class="clist">{{comments.html}}</div>
-<form class="cform"><input name="name" placeholder="昵称" maxlength="30">
-<textarea name="content" placeholder="写下你的想法…" maxlength="2000" required></textarea>
-<div class="crow"><button type="submit">发表评论</button>
-<a class="login" href="{{comments.broker}}/auth/github?return=/posts/{{comments.slug}}/">GitHub 登录</a>
-<a class="login" href="{{comments.broker}}/auth/linuxdo?return=/posts/{{comments.slug}}/">Linux.do 登录</a></div>
-<p class="cmsg muted"></p></form></section>
-<script src="{{assets.commentsJs}}" defer></script>
+{{comments.section}}

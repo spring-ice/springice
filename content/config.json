@@ -54,9 +54,7 @@
     "enabled": true,
     "mode": "smart",
     "providers": [
-      "github",
-      "linuxdo",
-      "guest"
+      "github"
     ]
   },
   "media": {

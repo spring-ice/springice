@@ -36,3 +36,26 @@ assert(login.status===302&&login.headers.get("location").includes("github.com/lo
 const evil=await broker.fetch(new Request("https://auth.example.com/auth/github?return=//evil.example"),env);
 assert(!decodeURIComponent(evil.headers.get("location")).includes("evil.example"));
 console.log("broker auth-only ok");
+
+// 修复回归：大图分块 base64、审核绕过、中文标签、根列表、sitemap about、空评论表单
+const bytesToB64=b=>{let s="";const CH=0x8000;for(let i=0;i<b.length;i+=CH)s+=String.fromCharCode.apply(null,b.subarray(i,i+CH));return btoa(s)};
+const big=new Uint8Array(2*1024*1024).map((_,i)=>i%251);
+assert(atob(bytesToB64(big)).length===big.length);
+assert(judgeComment({content:"加qq聊",provider:"github"}).status==="rejected");
+assert(judgeComment({content:"看 www.example.com",provider:"guest"}).status==="pending");
+assert(judgeComment({content:"好文",provider:"github",mode:"manual"}).status==="pending");
+assert(judgeComment({content:"推广广告",provider:"github",mode:"auto"}).status==="approved");
+const {slugify}=await import("../../../packages/core/slug.js");
+assert(slugify("博客")!==slugify("日常")&&slugify("博客")!=="post");
+assert(files.get("category/index.html")&&files.get("tag/index.html"));
+assert(files.get("sitemap.xml").includes("/category/"));
+const aboutFiles=buildSite({config,posts:[],pages:[parseFrontmatter("---\ntitle: 关于\nslug: about\ncomments: false\n---\n你好")],
+ commentsBySlug:{},manifest:{images:[]},theme:{templates,css:"",js:""},assetVersion:"t"}).files;
+assert(aboutFiles.get("sitemap.xml").includes("/about/"));
+assert(!aboutFiles.get("about/index.html").includes("cform"));
+assert(!aboutFiles.get("search/index.html").includes("cform"));
+assert(affectedUrls("publish",{slug:"a",categorySlug:"c",tagSlugs:["t"]}).includes("/category/c/"));
+assert(affectedUrls("media",{manifestUrl:"https://img.example.com/manifest.json"}).includes("https://img.example.com/manifest.json"));
+console.log("regression ok");
+assert(files.get("posts/hello-springice/index.html").includes('data-mode="smart"'));
+assert(!files.get("posts/hello-springice/index.html").includes("Linux.do 登录"));
