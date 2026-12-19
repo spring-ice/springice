@@ -62,19 +62,49 @@ async function linuxdoIdentity(env,url,code){
  if(avatar.startsWith("/"))avatar="https://linux.do"+avatar;
  if(!avatar.startsWith("https://"))avatar="";
  return{provider:"linuxdo",id:String(u.id),name:String(u.name||u.username||"访客").slice(0,80),avatar}}
+function pkcs1ToPkcs8(der){ // GitHub App 私钥是 PKCS#1，WebCrypto 只收 PKCS#8，包一层
+ const prefix=[0x30,0x0d,0x06,0x09,0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01,0x05,0x00];
+ const lenBytes=n=>n<128?[n]:n<256?[0x81,n]:[0x82,n>>8,n&255];
+ const octet=[0x04,...lenBytes(der.length)];
+ const body=[0x02,0x01,0x00,...prefix,...octet];
+ const out=new Uint8Array(1+lenBytes(body.length+der.length).length+body.length+der.length);
+ let i=0;out[i++]=0x30;for(const b of lenBytes(body.length+der.length))out[i++]=b;
+ out.set(body,i);out.set(der,i+body.length);return out}
 async function installationToken(env){
- const pem=String(env.GITHUB_APP_PRIVATE_KEY||"").replace(/-----BEGIN [^-]+-----/,"").replace(/-----END [^-]+-----/,"").replace(/\s+/g,"");
- if(!pem||!env.GITHUB_APP_ID||!env.GITHUB_INSTALLATION_ID)return null;
- let key;try{key=await crypto.subtle.importKey("pkcs8",unb64url(pem.replace(/\+/g,"-").replace(/\//g,"_")),
-  {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"])}catch{return null}
+ const pem=String(env.GITHUB_APP_PRIVATE_KEY||"").replace(/\\n/g,"\n")
+  .replace(/-----BEGIN [^-]+-----/,"").replace(/-----END [^-]+-----/,"").replace(/\s+/g,"");
+ if(!pem||!env.GITHUB_APP_ID||!env.GITHUB_INSTALLATION_ID){globalThis.__appStage="missing_config";return null}
+ let der;try{der=unb64url(pem.replace(/\+/g,"-").replace(/\//g,"_"))}
+ catch{globalThis.__appStage="key_not_base64";return null}
+ let key=null;
+ for(const candidate of [der,pkcs1ToPkcs8(der)]){
+  try{key=await crypto.subtle.importKey("pkcs8",candidate,
+   {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);break}catch{}}
+ if(!key){globalThis.__appStage="key_import_failed";return null}
  const header=b64urlText(JSON.stringify({alg:"RS256",typ:"JWT"}));
  const payload=b64urlText(JSON.stringify({iat:nowSec()-60,exp:nowSec()+540,iss:String(env.GITHUB_APP_ID)}));
  const sig=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(header+"."+payload));
  const jwt=header+"."+payload+"."+b64url(sig);
- const r=await fetch(`https://api.github.com/app/installations/${encodeURIComponent(env.GITHUB_INSTALLATION_ID)}/access_tokens`,
-  {method:"POST",headers:{authorization:"Bearer "+jwt,accept:"application/vnd.github+json","user-agent":"SpringIce-Broker"}}).catch(()=>null);
- if(!r||!r.ok)return null;const d=await r.json().catch(()=>null);
- return d?.token||null}
+ const appHeaders={authorization:"Bearer "+jwt,accept:"application/vnd.github+json","user-agent":"SpringIce-Broker"};
+ const tokenFor=async id=>{
+  const r=await fetch(`https://api.github.com/app/installations/${encodeURIComponent(id)}/access_tokens`,
+   {method:"POST",headers:appHeaders}).catch(()=>null);
+  if(!r)return{stage:"github_unreachable"};
+  if(!r.ok)return{stage:"github_http_"+r.status};
+  const d=await r.json().catch(()=>null);
+  return d?.token?{token:d.token}:{stage:"no_token_in_response"}};
+ let res=await tokenFor(globalThis.__installationId||env.GITHUB_INSTALLATION_ID);
+ if(!res.token&&res.stage==="github_http_404"){
+  // App 重装后 installation ID 会变：用 JWT 列出安装，找站长账号的那个
+  const lr=await fetch("https://api.github.com/app/installations?per_page=100",{headers:appHeaders}).catch(()=>null);
+  const list=lr&&lr.ok?await lr.json().catch(()=>[]):[];
+  const owner=String(env.OWNER_LOGIN||"").toLowerCase();
+  const found=(Array.isArray(list)?list:[]).find(x=>String(x.account?.login||"").toLowerCase()===owner)
+   ||(Array.isArray(list)&&list.length===1?list[0]:null);
+  if(found){globalThis.__installationId=found.id;res=await tokenFor(found.id)}
+  else res={stage:"installation_not_found"}}
+ globalThis.__appStage=res.token?"ok":res.stage;
+ return res.token||null}
 const ghHeaders=token=>({authorization:`Bearer ${token}`,accept:"application/vnd.github+json","user-agent":"SpringIce-Broker"});
 async function readRepoJson(env,token,branch,path){
  const r=await fetch(`https://api.github.com/repos/${env.COMMENTS_REPO}/contents/${path}?ref=${branch}`,{headers:ghHeaders(token)}).catch(()=>null);
@@ -222,9 +252,14 @@ export default{async fetch(req,env){
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:corsOrigin?{
   "access-control-allow-origin":corsOrigin,"access-control-allow-headers":"content-type,authorization",
   "access-control-allow-methods":"GET,POST,OPTIONS"}:{}});
- if(path==="/healthz")return json({ok:true,role:"broker",
+ if(path==="/healthz"){
+  if(!globalThis.__appWrite||Date.now()-globalThis.__appWrite.at>300000)
+   globalThis.__appWrite={at:Date.now(),ok:!!await installationToken(env)};
+  return json({ok:true,role:"broker",
   features:["github","linuxdo","guest","comments"],
-  comments:!!(env.COMMENTS_REPO&&env.GITHUB_APP_PRIVATE_KEY),pending_store:env.COMMENTS_KV?"kv":"repo"},200,corsOrigin);
+  comments:!!(env.COMMENTS_REPO&&env.GITHUB_APP_PRIVATE_KEY),
+  app_write:globalThis.__appWrite.ok,app_stage:globalThis.__appStage||"unknown",
+  pending_store:env.COMMENTS_KV?"kv":"repo"},200,corsOrigin);}
  if(path==="/auth/github"){
   const ret=safeReturn(url.searchParams.get("return"));
   const auth=`https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(env.GH_CLIENT_ID||env.GITHUB_CLIENT_ID||"")}&redirect_uri=${encodeURIComponent(githubCallback(env))}`;
