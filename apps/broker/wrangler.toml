@@ -1,8 +1,0 @@
-name = "springice-broker"
-main = "src/index.js"
-compatibility_date = "2026-01-01"
-# 部署前填写变量并用 wrangler secret put 设置密钥；KV 绑定名 COMMENTS_KV。
-[vars]
-REPO = "your-name/your-repo"
-SITE_URL = "https://blog.example.com"
-OWNER_LOGIN = "your-login"
