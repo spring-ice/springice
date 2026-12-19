@@ -179,9 +179,11 @@ async function submitComment(req,env,origin){
  if(rateLimited(guest?"guest:"+(ip||who.name):who.provider+":"+who.id,guest?300000:60000,guest?5:10))
   return json({error:"rate_limited"},429,origin);
  const token=await installationToken(env);
- if(!token)return json({error:"broker_write_unavailable"},502,origin);
- const cur=await readRepoJson(env,token,"main",`content/comments/${slug}.json`);
- const approved=cur?.data?.comments||[];
+ let approved=[];
+ if(token){const cur=await readRepoJson(env,token,"main",`content/comments/${slug}.json`);
+  approved=cur?.data?.comments||[]}
+ else{try{const r=await fetch(`https://raw.githubusercontent.com/${env.COMMENTS_REPO}/main/content/comments/${slug}.json`);
+  if(r.ok)approved=(await r.json()).comments||[]}catch{}}
  let pending=[];
  if(env.COMMENTS_KV){const list=await env.COMMENTS_KV.list({prefix:"pending:"});
   for(const k of list.keys){const v=await env.COMMENTS_KV.get(k.name,"json");if(v&&v.slug===slug)pending.push(v)}}
@@ -193,13 +195,16 @@ async function submitComment(req,env,origin){
   author,content,created:new Date().toISOString(),status:mod.decision,
   moderation:{score:mod.score,reasons:mod.reasons}};
  if(mod.decision==="rejected")return json({ok:true,status:"pending",score:mod.score},201,origin);
- if(mod.decision==="approved"){
+ if(mod.decision==="approved"&&token){
   const clean={...comment};delete clean.moderation;
-  if(!await publishApproved(env,token,clean))return json({error:"publish_failed"},502,origin);
-  return json({ok:true,id:comment.id,status:"approved",score:mod.score,comment:clean},201,origin);
+  if(await publishApproved(env,token,clean))
+   return json({ok:true,id:comment.id,status:"approved",score:mod.score,comment:clean},201,origin);
+  comment.status="pending"; // 发布失败降级待审，不丢评论
  }
  if(env.COMMENTS_KV)await env.COMMENTS_KV.put("pending:"+comment.id,JSON.stringify(comment));
+ else if(!token)return json({error:"broker_write_unavailable"},502,origin);
  else{ // 无 KV 时退回旧行为：待审写入 main（公开），保证功能不丢
+  const cur=await readRepoJson(env,token,"main",`content/comments/${slug}.json`);
   const data=cur?.data&&Array.isArray(cur.data.comments)?cur.data:{slug,version:0,comments:[]};
   data.comments.push(comment);
   if(!await writeRepoJson(env,token,"main",`content/comments/${slug}.json`,data,"comment: pending "+slug))
