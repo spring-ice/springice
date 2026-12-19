@@ -1,0 +1,20 @@
+{
+  "slug": "hello-springice",
+  "version": 1,
+  "comments": [
+    {
+      "id": "c_mxub0cej",
+      "slug": "hello-springice",
+      "parentId": null,
+      "author": {
+        "name": "spring-ice",
+        "provider": "github",
+        "avatar": ""
+      },
+      "content": "測試留言：驗證 GitHub Issues 權限修復後，留言功能是否正常。",
+      "created": "2026-12-19T10:58:24.331Z",
+      "status": "approved"
+    }
+  ],
+  "updated": "2026-12-19T10:59:20.633Z"
+}
