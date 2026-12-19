@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /console.html
+Sitemap: https://blog.springice.cc/sitemap.xml

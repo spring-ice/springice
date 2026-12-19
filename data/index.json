@@ -1,0 +1,20 @@
+{
+  "version": 1797668009207,
+  "generated": "2026-12-19T08:13:29.207Z",
+  "posts": [
+    {
+      "id": "01J8Z3K7Q9X2M4N6P8R0T2V4W6",
+      "slug": "hello-springice",
+      "title": "你好，春天的冰",
+      "date": "2026-12-19T16:00:00+08:00",
+      "category": "折腾记录",
+      "tags": [
+        "博客"
+      ],
+      "cover": "",
+      "summary": "新站上线，记录折腾与日常。",
+      "pinned": true,
+      "url": "/posts/hello-springice/"
+    }
+  ]
+}
