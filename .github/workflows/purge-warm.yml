@@ -1,0 +1,20 @@
+name: purge-warm
+on:
+  push: {branches: [gh-pages]}
+  workflow_dispatch: {}
+jobs:
+  purge-warm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: wait for new version, purge affected, prewarm
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+          CF_PURGE_TOKEN: ${{ secrets.CF_PURGE_TOKEN }}
+        run: |
+          sleep 25
+          node apps/web/scripts/purge-warm.mjs
