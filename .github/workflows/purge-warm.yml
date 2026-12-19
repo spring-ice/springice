@@ -1,6 +1,8 @@
 name: purge-warm
 on:
-  push: {branches: [gh-pages]}
+  workflow_run:
+    workflows: ["pages build and deployment"]
+    types: [completed]
   workflow_dispatch: {}
 jobs:
   purge-warm:
