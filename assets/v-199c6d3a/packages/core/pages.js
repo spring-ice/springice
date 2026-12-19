@@ -21,7 +21,7 @@ function commentsHtml(data){
  if(!list.length)return '<p class="muted">暂无评论，来写第一条。</p>';
  return list.map(c=>`<div class="comment" data-id="${esc(c.id)}"><div class="chead"><span class="avatar">${esc((c.author?.name||"访")[0])}</span><strong>${esc(c.author?.name||"访客")}</strong><time>${fmtDate(c.created)}</time></div><p>${esc(c.content).replace(/\n/g,"<br>")}</p></div>`).join("\n");
 }
-function commentsSection(config,slug,cdata,returnPath){
+function commentsSection(config,slug,cdata,returnPath,assetVersion="1"){
  if(!slug||config.comments?.enabled===false)return "";
  const broker=config.broker?.url||"",repo=config.repo||"",mode=config.comments?.mode||"smart";
  return `<section class="comments" data-slug="${esc(slug)}" data-version="${cdata?.version||0}" data-broker="${esc(broker)}" data-repo="${esc(repo)}" data-mode="${esc(mode)}">
@@ -31,7 +31,7 @@ function commentsSection(config,slug,cdata,returnPath){
 <div class="crow"><button type="submit">发表评论</button>
 <a class="login" href="${esc(broker)}/auth/github?return=${esc(returnPath)}">GitHub 登录后发表</a></div>
 <p class="cmsg muted">评论需 GitHub 登录提交，审核后公开。</p></form></section>
-<script src="/assets/comments.js" defer></script>`;
+<script src="/assets/comments.js?v=${assetVersion}" defer></script>`;
 }
 export function buildSite({config,posts=[],pages=[],commentsBySlug={},manifest={images:[]},theme,assetVersion="1"}){
  const files=new Map();
@@ -58,7 +58,7 @@ export function buildSite({config,posts=[],pages=[],commentsBySlug={},manifest={
      post:{...p,date:fmtDate(p.date),updated:fmtDate(p.updated||p.date),html,
        toc:toc.length?`<nav class="toc"><strong>目录</strong>${toc.map(t=>`<a class="lv${t.level}" href="#${t.id}">${esc(t.text)}</a>`).join("")}</nav>`:"",
        prev:prev?`<a href="${prev.url}">← ${esc(prev.title)}</a>`:"",next:next?`<a href="${next.url}">${esc(next.title)} →</a>`:""},
-     comments:{section:p.comments===false?"":commentsSection(config,p.slug,cdata,p.url),html:commentsHtml(cdata),slug:p.slug,version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
+     comments:{section:p.comments===false?"":commentsSection(config,p.slug,cdata,p.url,assetVersion),html:commentsHtml(cdata),slug:p.slug,version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
    files.set(`posts/${p.slug}/index.html`,fill(theme.templates.layout,{...base,content:body,
      page:{title:`${p.title} · ${site.title}`,description:p.summary||plainText(p.body).slice(0,120),canonical:site.url+p.url}}));
    files.set(`data/comments/${p.slug}.json`,JSON.stringify(cdata,null,2));
@@ -79,7 +79,7 @@ export function buildSite({config,posts=[],pages=[],commentsBySlug={},manifest={
    const d=pg.data||pg;const {html}=renderMarkdown(pg.body||"",manifest);
    const cdata=commentsBySlug[d.slug]||{slug:d.slug,version:0,comments:[]};
    const content=fill(theme.templates.page,{...base,page:{title:d.title,html},
-     comments:{section:d.comments?commentsSection(config,d.slug,cdata,`/${d.slug}/`):"",html:commentsHtml(cdata),slug:d.slug,version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
+     comments:{section:d.comments?commentsSection(config,d.slug,cdata,`/${d.slug}/`,assetVersion):"",html:commentsHtml(cdata),slug:d.slug,version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
    files.set(`${d.slug}/index.html`,fill(theme.templates.layout,{...base,content,
      page:{title:`${d.title} · ${site.title}`,description:site.description,canonical:`${site.url}/${d.slug}/`}}));
    if(d.comments)files.set(`data/comments/${d.slug}.json`,JSON.stringify(cdata,null,2));
@@ -87,14 +87,14 @@ export function buildSite({config,posts=[],pages=[],commentsBySlug={},manifest={
  if(!pages.some(p=>(p.data||p).slug==="guestbook")){
    const cdata=commentsBySlug.guestbook||{slug:"guestbook",version:0,comments:[]};
    const content=fill(theme.templates.page,{...base,page:{title:"留言板",html:"<p>欢迎留言。</p>"},
-     comments:{section:commentsSection(config,"guestbook",cdata,"/guestbook/"),html:commentsHtml(cdata),slug:"guestbook",version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
+     comments:{section:commentsSection(config,"guestbook",cdata,"/guestbook/",assetVersion),html:commentsHtml(cdata),slug:"guestbook",version:cdata.version,broker:config.broker?.url||"",repo:config.repo||""}});
    files.set("guestbook/index.html",fill(theme.templates.layout,{...base,content,page:{title:`留言板 · ${site.title}`,description:site.description,canonical:site.url+"/guestbook/"}}));
    files.set("data/comments/guestbook.json",JSON.stringify(cdata,null,2));
  }
  const imgs=(manifest.images||[]).filter(i=>!i.deleted);
  const gallery=imgs.length?`<div class="gallery">${imgs.map(i=>`<figure><img src="${esc((config.media?.baseUrl||"/media").replace(/\/$/,""))}/${i.file}" alt="${esc(i.alt||"")}" width="${i.width}" height="${i.height}" loading="lazy"></figure>`).join("")}</div>`:'<p class="muted">暂无图片。</p>';
  files.set("gallery/index.html",page(theme.templates.page,{page:{title:"图库",html:gallery},comments:{section:"",html:"",slug:"",version:0,broker:"",repo:""}},"图库","","/gallery/"));
- files.set("search/index.html",page(theme.templates.page,{page:{title:"搜索",html:'<input id="q" class="searchbox" placeholder="搜索文章…" autocomplete="off"><div id="results"></div><script src="/assets/search.js" defer></script>'},comments:{section:"",html:"",slug:"",version:0,broker:"",repo:""}},"搜索","","/search/"));
+ files.set("search/index.html",page(theme.templates.page,{page:{title:"搜索",html:`<input id="q" class="searchbox" placeholder="搜索文章…" autocomplete="off"><div id="results"></div><script src="/assets/search.js?v=${assetVersion}" defer></script>`},comments:{section:"",html:"",slug:"",version:0,broker:"",repo:""}},"搜索","","/search/"));
  files.set("404.html",page(theme.templates["404"],{},"页面不存在","","/404.html"));
  const index={version:Date.now(),generated:new Date().toISOString(),posts:published.map(p=>({id:p.id,slug:p.slug,title:p.title,date:p.date,category:p.category,categorySlug:p.categorySlug,tags:p.tags,tagSlugs:p.tagSlugs,cover:p.cover||"",summary:p.summary||plainText(p.body).slice(0,120),pinned:!!p.pinned,url:p.url}))};
  files.set("data/index.json",JSON.stringify(index,null,2));

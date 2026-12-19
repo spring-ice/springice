@@ -87,18 +87,18 @@ async function renderAndPush(message,extraFiles={},extraDeletes=[]){
  const commentsBySlug={};
  for(const f of (await listDir("content/comments")).filter(f=>f.name.endsWith(".json")))
    commentsBySlug[f.name.replace(".json","")]=JSON.parse((await getFile(f.path)).content);
- const {files}=buildSite({config,posts,pages,commentsBySlug,manifest,theme,assetVersion:Date.now().toString(36)});
+ const version=Date.now().toString(36);const {files}=buildSite({config,posts,pages,commentsBySlug,manifest,theme,assetVersion:version});
  const obj={};for(const [p,c] of files)obj[p]=c;
  obj["assets/comments.js"]=(await getFile("apps/web/src/comments.js")).content;
  obj["assets/search.js"]=(await getFile("apps/web/src/search.js")).content;
  // console 成品随发布同步，避免后台与源码漂移
  const runtime=JSON.stringify({broker:config.broker?.url||"",repo:config.repo||"",site:config.site.url});
- obj["console.html"]=`<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">\n<title>SpringIce Console</title><link rel="stylesheet" href="/assets/console/console.css">\n<script>window.__SPRINGICE__=${runtime}</script>\n<script type="importmap">{"imports":{"@springice/core/":"/assets/packages/core/","@springice/comments/":"/assets/packages/comments/","@springice/media/":"/assets/packages/media/","@springice/cache/":"/assets/packages/cache/","@springice/theme-api/":"/assets/packages/theme-api/"}}</script>\n</head><body><div id="app"></div><script type="module" src="/assets/console/js/main.js"></script></body></html>\n`;
+ obj["console.html"]=`<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">\n<title>SpringIce Console</title><link rel="stylesheet" href="/assets/v-${version}/console/console.css">\n<script>window.__SPRINGICE__=${runtime}</script>\n<script type="importmap">{"imports":{"@springice/core/":"/assets/v-${version}/packages/core/","@springice/comments/":"/assets/v-${version}/packages/comments/","@springice/media/":"/assets/v-${version}/packages/media/","@springice/cache/":"/assets/v-${version}/packages/cache/","@springice/theme-api/":"/assets/v-${version}/packages/theme-api/"}}</script>\n</head><body><div id="app"></div><script type="module" src="/assets/v-${version}/console/js/main.js"></script></body></html>\n`;
  const copyTree=async(src,dst)=>{for(const f of await listDir(src)){
    if(f.type==="dir")await copyTree(f.path,`${dst}/${f.name}`);
    else if(f.type==="file")obj[`${dst}/${f.name}`]=(await getFile(f.path)).content;}};
- await copyTree("apps/console","assets/console");
- for(const pkg of ["core","theme-api","comments","media","cache"])await copyTree(`packages/${pkg}`,`assets/packages/${pkg}`);
+ await copyTree("apps/console",`assets/v-${version}/console`);
+ for(const pkg of ["core","theme-api","comments","media","cache"])await copyTree(`packages/${pkg}`,`assets/v-${version}/packages/${pkg}`);
  obj["CNAME"]=new URL(config.site.url).hostname+"\n";
  Object.assign(obj,extraFiles);
  // 清理残留：空分类/标签页删除，已下线文章页改 410
