@@ -5,7 +5,13 @@
     "author": "SpringIce",
     "description": "记录折腾与日常。",
     "url": "https://blog.springice.cc",
-    "language": "zh-CN"
+    "language": "zh-CN",
+    "taglines": [
+      "记录折腾与日常。",
+      "成品静态，打开就快。",
+      "不用养服务器，也能好好写博客。"
+    ],
+    "since": "2026-12-19"
   },
   "theme": {
     "name": "default",
@@ -42,6 +48,10 @@
     {
       "label": "友链",
       "href": "/friends/"
+    },
+    {
+      "label": "统计",
+      "href": "/stats/"
     },
     {
       "label": "搜索",
@@ -91,5 +101,5 @@
   "deploy": {
     "branch": "gh-pages"
   },
-  "repo": "spring-ice/springice"
+  "repo": "spring-ice/springice-blog"
 }

@@ -170,18 +170,40 @@ async function render(){
  }
  try{if(!config)await loadAll()}catch(e){app.innerHTML=`<div class="login"><h1>加载失败</h1><p class="msg">${esc(e.message)}</p><p class="muted">登录令牌可能无此仓库权限，请重新登录。</p></div>`;return}
  if(view==="dashboard"){
-   let pending="—";try{pending=(await pendingIssues()).length}catch{}
+   let pending="—",pendingBroker=0,pendingIssuesCount=0,health="检测中…";
+   try{pendingBroker=(await brokerPending()).length}catch{}
+   try{pendingIssuesCount=(await pendingIssues()).length}catch{}
+   pending=pendingBroker+pendingIssuesCount;
+   const pub=posts.filter(p=>!p.data.draft),drafts=posts.filter(p=>p.data.draft);
+   const cats=new Map(),tags=new Set();
+   for(const p of pub){cats.set(p.data.category||"随笔",(cats.get(p.data.category||"随笔")||0)+1);
+     (p.data.tags||[]).forEach(t=>tags.add(t))}
+   const maxCat=Math.max(1,...cats.values());
+   const albums=new Set(manifest.images.filter(i=>!i.deleted).map(i=>i.album||"未分组"));
    shell(`<div class="cards">
-    <div class="card"><div class="num">${posts.filter(p=>!p.data.draft).length}</div>已发布文章</div>
-    <div class="card"><div class="num">${posts.filter(p=>p.data.draft).length}</div>草稿</div>
-    <div class="card"><div class="num">${manifest.images.filter(i=>!i.deleted).length}</div>图片</div>
-    <div class="card"><div class="num">${pending}</div>待审评论</div></div>
+    <div class="card"><div class="num">${pub.length}</div>已发布文章</div>
+    <div class="card"><div class="num">${drafts.length}</div>草稿</div>
+    <div class="card"><div class="num">${cats.size}</div>分类</div>
+    <div class="card"><div class="num">${tags.size}</div>标签</div>
+    <div class="card"><div class="num">${manifest.images.filter(i=>!i.deleted).length}</div>图片（${albums.size} 个相册）</div>
+    <div class="card"><div class="num">${pending}</div>待审（评论/友链申请）</div></div>
     <p class="row" style="margin-top:20px"><button class="primary" id="new">写文章</button>
-    <button class="btn" id="up">传图片</button><button class="btn" id="mod">审评论</button></p>
-    <h3>最近文章</h3>${posts.slice(0,5).map(p=>`<p><a href="/posts/${p.data.slug}/" target="_blank">${esc(p.data.title)}</a> <span class="muted">${String(p.data.date).slice(0,10)}${p.data.draft?" · 草稿":""}</span></p>`).join("")}`);
+    <button class="btn" id="up">传图片</button><button class="btn" id="mod">审评论</button>
+    <span class="muted" id="health">${health}</span></p>
+    <div class="split"><div><h3>最近发布</h3>${pub.slice(0,5).map(p=>`<p><a href="/posts/${p.data.slug}/" target="_blank">${esc(p.data.title)}</a> <span class="muted">${String(p.data.date).slice(0,10)}</span></p>`).join("")||'<p class="muted">暂无</p>'}
+    <h3>草稿箱</h3>${drafts.slice(0,5).map(p=>`<p>${esc(p.data.title||"未命名")} <span class="muted">${String(p.data.date||"").slice(0,10)}</span></p>`).join("")||'<p class="muted">暂无草稿</p>'}</div>
+    <div><h3>分类分布</h3>${[...cats.entries()].sort((a,b)=>b[1]-a[1]).map(([k,v])=>
+      `<div class="bar-row"><span>${esc(k)}</span><div class="bar"><i style="width:${Math.round(v/maxCat*100)}%"></i></div><b>${v}</b></div>`).join("")||'<p class="muted">暂无</p>'}
+    <h3>快捷入口</h3><p class="row"><a class="btn" href="/" target="_blank">站点首页</a>
+    <a class="btn" href="/stats/" target="_blank">数据统计</a><a class="btn" href="/gallery/" target="_blank">图库</a></p></div></div>`);
    document.getElementById("new").onclick=()=>{view="posts";editing={data:{title:"",slug:"",category:"折腾记录",tags:[],draft:false},body:""};render()};
    document.getElementById("up").onclick=()=>{view="media";render()};
    document.getElementById("mod").onclick=()=>{view="comments";render()};
+   (async()=>{const out=[];
+     for(const [name,url] of [["站点","/"],["broker",RT.broker+"/healthz"],["图床",imgBase()+"/manifest.json"]]){
+       try{const t=Date.now();const r=await fetch(url);out.push(`${name} ${r.status} ${Date.now()-t}ms`)}
+       catch{out.push(name+" 失败")}}
+     const el=document.getElementById("health");if(el)el.textContent=out.join(" · ")})();
  }
  else if(view==="posts"&&!editing){
    shell(`<p class="row"><button class="primary" id="new">新建文章</button></p>
@@ -191,6 +213,12 @@ async function render(){
    <button class="btn danger" data-del="${i}">删除</button></td></tr>`).join("")}</table><p class="msg" id="msg"></p>`);
    document.getElementById("new").onclick=()=>{editing={data:{title:"",slug:"",category:"折腾记录",tags:[],draft:false},body:""};render()};
    app.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{editing=JSON.parse(JSON.stringify(posts[+b.dataset.edit]));render()});
+   app.querySelectorAll("[data-album]").forEach(b=>b.onclick=async()=>{
+     const im=imgs[+b.dataset.album];
+     const name=prompt("相册名（空=未分组）",im.album||"");if(name===null)return;
+     im.album=name.trim()||"未分组";
+     await commitFiles("main",{"manifest.json":JSON.stringify(manifest,null,2)},"media: album "+im.hash,[],imgRepo());
+     triggerPurge();msg("相册已更新，图库页刷新后按相册分组。");render()});
    app.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{
      const p=posts[+b.dataset.del];if(!confirm(`删除《${p.data.title}》？评论数据一并删除，可从 git 历史恢复。`))return;
      msg("删除中…");
@@ -272,10 +300,12 @@ async function render(){
  else if(view==="media"){
    const imgs=manifest.images;
    shell(`<p class="row"><input type="file" id="file" accept="image/*" multiple class="grow">
+   <input id="album" placeholder="相册名（上传时填，空=未分组）" style="width:220px">
    <span class="muted">共 ${imgs.filter(i=>!i.deleted).length} 张 · ${(imgs.reduce((a,i)=>a+(i.size||0),0)/1048576).toFixed(2)} MB</span></p>
    <p class="muted">拖拽/粘贴也可上传；自动清 EXIF、哈希命名、同图秒传。回收站中原链接仍可达，彻底删除才失效。</p><p class="msg" id="msg"></p>
    <div class="thumbs">${imgs.map((im,i)=>`<figure><img src="${imgBase()}/media/${im.file}" alt="${esc(im.alt||"")}">
-   <figcaption class="muted">${esc(im.originalName||im.hash)}${im.deleted?" · 回收站":""}<br>
+   <figcaption class="muted">${esc(im.originalName||im.hash)}${im.deleted?" · 回收站":""}<br>相册：${esc(im.album||"未分组")}
+   <button class="btn" data-album="${i}">改相册</button><br>
    <button class="btn" data-copy="${i}">复制 Markdown</button>
    ${im.deleted?`<button class="btn" data-restore="${i}">恢复</button> <button class="btn danger" data-purge="${i}">彻底删除</button>`:`<button class="btn danger" data-del="${i}">移入回收站</button>`}
    </figcaption></figure>`).join("")}</div>`);
@@ -302,7 +332,8 @@ async function render(){
        const vf=`${dir}/${hash}-${wdt}.${ext}`;variants.push({width:wdt,file:vf});
        filesMain[`media/${vf}`]={base64:toB64(await vb.arrayBuffer())};
      }
-     const entry={hash,file:filePath,originalName:file.name,alt:file.name.replace(/\.[^.]+$/,""),
+     const entry={hash,file:filePath,album:document.getElementById("album")?.value.trim()||"未分组",
+       originalName:file.name,alt:file.name.replace(/\.[^.]+$/,""),
        width:bmp.width,height:bmp.height,size:bytes.length,mime:blob.type,variants,
        uploaded:now.toISOString(),deleted:null};
      if(exist)Object.assign(exist,entry);else manifest.images.push(entry);
@@ -317,6 +348,12 @@ async function render(){
    app.ondrop=e=>{e.preventDefault();handle(e.dataTransfer.files)};
    app.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{
      const im=imgs[+b.dataset.copy];navigator.clipboard.writeText(`![${im.alt||""}](${imgBase()}/media/${im.file})`);msg("已复制 Markdown 链接")});
+   app.querySelectorAll("[data-album]").forEach(b=>b.onclick=async()=>{
+     const im=imgs[+b.dataset.album];
+     const name=prompt("相册名（空=未分组）",im.album||"");if(name===null)return;
+     im.album=name.trim()||"未分组";
+     await commitFiles("main",{"manifest.json":JSON.stringify(manifest,null,2)},"media: album "+im.hash,[],imgRepo());
+     triggerPurge();msg("相册已更新，图库页刷新后按相册分组。");render()});
    app.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{
      const im=imgs[+b.dataset.del];
      const sources={};posts.forEach(p=>sources[p.file]=p.body+" "+(p.data.cover||""));
@@ -351,7 +388,7 @@ async function render(){
      try{await ensureCommentLabel();items=[...items,...await pendingIssues()]}catch{}
      document.getElementById("pending").innerHTML=items.length?items.map((it,i)=>{const c=it.comment;return
       `<div class="card" style="margin:10px 0"><strong>${esc(c.author?.name||"访客")}</strong>
-       <span class="muted">${esc(c.slug)} · ${esc(c.author?.provider||"")} · 风险分 ${esc(c.moderation?.score??c.reason??"")}</span><p>${esc(c.content)}</p>
+       <span class="muted">${c.slug==="friends-apply"?"友链申请（添加友链后点拒绝清除）":esc(c.slug)} · ${esc(c.author?.provider||"")} · 风险分 ${esc(c.moderation?.score??c.reason??"")}</span><p>${esc(c.content)}</p>
        <button class="btn" data-ok="${i}">通过</button> <button class="btn danger" data-no="${i}">拒绝</button></div>`}).join("")
       :"暂无待审评论。";
      const act=async(idx,action)=>{

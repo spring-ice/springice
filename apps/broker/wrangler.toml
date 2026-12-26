@@ -8,7 +8,7 @@ compatibility_date = "2026-01-01"
 [vars]
 SITE_URL = "https://blog.springice.cc"
 ALLOWED_ORIGINS = "https://blog.springice.cc"
-COMMENTS_REPO = "spring-ice/springice"
+COMMENTS_REPO = "spring-ice/springice-blog"
 OWNER_LOGIN = "spring-ice"
 [[kv_namespaces]]
 binding = "COMMENTS_KV"

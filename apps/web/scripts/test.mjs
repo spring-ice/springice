@@ -75,3 +75,24 @@ const cbFail=await broker.fetch(new Request("https://auth.example.com/auth/githu
  {...env,GH_CLIENT_SECRET:"x"});
 assert(cbFail.status===302&&cbFail.headers.get("location").includes("error=auth_failed"));
 console.log("login exchange ok");
+
+// 9 项借鉴回归：侧边栏/打字机/文章页补齐/统计页/友链申请/相册分组/仪表盘/海报
+const home=files.get("index.html"),post=files.get("posts/hello-springice/index.html");
+assert(home.includes("sidebar")&&home.includes("站点统计")&&home.includes("typer"));
+assert(post.includes("reading-progress")&&post.includes("字")&&post.includes("版权声明")&&post.includes("share-poster"));
+assert(files.get("stats/index.html").includes("数据统计")&&files.get("sitemap.xml").includes("/stats/"));
+const friendFiles=buildSite({config,posts:[],pages:[parseFrontmatter("---\ntitle: 友链\nslug: friends\ncomments: true\n---\n欢迎交换友链。")],
+ commentsBySlug:{},manifest:{images:[]},theme:{templates,css:"",js:""},assetVersion:"t"}).files;
+assert(friendFiles.get("friends/index.html").includes("申请友链")&&friendFiles.get("friends/index.html").includes('data-slug="friends-apply"'));
+assert(!friendFiles.has("data/comments/friends-apply.json"));
+const albumFiles=buildSite({config,posts:[],pages:[],commentsBySlug:{},
+ manifest:{images:[{file:"2026/12/a.webp",alt:"甲",width:800,height:600,album:"日常"},
+                    {file:"2026/12/b.webp",alt:"乙",width:800,height:600}]},
+ theme:{templates,css:"",js:""},assetVersion:"t"}).files;
+assert(albumFiles.get("gallery/index.html").includes("日常")&&albumFiles.get("gallery/index.html").includes("未分组"));
+const themeJs=fs.readFileSync("themes/default/assets/theme.js","utf8");
+assert(themeJs.includes("share-poster")&&themeJs.includes("reading-progress")&&themeJs.includes("typer"));
+assert(consoleMain.includes("分类分布")&&consoleMain.includes("草稿箱")&&consoleMain.includes("data-album"));
+const brokerSrc=fs.readFileSync("apps/broker/src/index.js","utf8");
+assert(brokerSrc.includes('slug==="friends-apply"?"manual"'));
+console.log("nine-features ok");

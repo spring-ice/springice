@@ -1,5 +1,9 @@
+<div class="reading-progress" aria-hidden="true"><i></i></div>
 <article class="post"><h1>{{post.title}}</h1>
-<div class="meta"><time>{{post.date}}</time><span>{{post.category}}</span></div>
+<div class="meta"><time>{{post.date}}</time><span>{{post.category}}</span><span>约 {{post.words}} 字</span><span>阅读约 {{post.minutes}} 分钟</span></div>
 {{post.toc}}<div class="body">{{post.html}}</div>
+<aside class="copyright"><strong>版权声明</strong><p>本文作者 {{post.author}}，首发于 <a href="{{post.canonical}}">{{post.canonical}}</a>。转载请注明出处并保留原文链接。</p></aside>
+<p class="share-row"><button type="button" class="share-poster" data-title="{{post.title}}" data-url="{{post.canonical}}" data-site="{{site.title}} · {{site.subtitle}}" data-date="{{post.date}}">生成分享海报</button></p>
+{{post.related}}{{post.random}}
 <nav class="prevnext"><span>{{post.prev}}</span><span>{{post.next}}</span></nav></article>
 {{comments.section}}

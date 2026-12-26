@@ -5,7 +5,13 @@
     "author": "SpringIce",
     "description": "记录折腾与日常。",
     "url": "https://blog.example.com",
-    "language": "zh-CN"
+    "language": "zh-CN",
+    "taglines": [
+      "记录折腾与日常。",
+      "成品静态，打开就快。",
+      "不用养服务器，也能好好写博客。"
+    ],
+    "since": "2026-01-01"
   },
   "theme": {
     "name": "default",
@@ -30,6 +36,10 @@
     {
       "label": "留言板",
       "href": "/guestbook/"
+    },
+    {
+      "label": "统计",
+      "href": "/stats/"
     },
     {
       "label": "搜索",

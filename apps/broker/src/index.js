@@ -220,7 +220,7 @@ async function submitComment(req,env,origin){
  const author={name:who.name,provider:who.provider,id:String(who.id),avatar:who.avatar||"",
   ...(guestEmailHash?{email_hash:guestEmailHash}:{})};
  const mod=scoreComment({content,provider:who.provider,author,history:[...approved,...pending],
-  guestEmailHash,mode:await commentMode(env)});
+  guestEmailHash,mode:slug==="friends-apply"?"manual":await commentMode(env)}); // 友链申请永远人工审核，不自动公开
  const comment={id:"c_"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),slug,parentId:null,
   author,content,created:new Date().toISOString(),status:mod.decision,
   moderation:{score:mod.score,reasons:mod.reasons}};
