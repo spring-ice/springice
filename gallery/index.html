@@ -6,18 +6,20 @@
 <meta property="og:type" content="website">
 <link rel="alternate" type="application/atom+xml" href="/atom.xml" title="春天的冰">
 <script>(function(){var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t;else if(matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"})()</script>
-<link rel="stylesheet" href="/assets/theme.css?v=35ab19fa"><style>:root{--color-accent:#4db8e8}</style>
+<link rel="stylesheet" href="/assets/theme.css?v=64009924"><style>:root{--color-accent:#4db8e8}</style>
 </head><body>
-<header class="top"><a class="brand" href="/">SpringIce</a><nav><a href="/">首页</a><a href="/archive/">归档</a><a href="/gallery/">图库</a><a href="/guestbook/">留言板</a><a href="/dynamics/">动态</a><a href="/projects/">项目</a><a href="/friends/">友链</a><a href="/search/">搜索</a><a href="/about/">关于</a></nav>
+<header class="top"><a class="brand" href="/">SpringIce</a><nav><a href="/">首页</a><a href="/archive/">归档</a><a href="/gallery/">图库</a><a href="/guestbook/">留言板</a><a href="/dynamics/">动态</a><a href="/projects/">项目</a><a href="/friends/">友链</a><a href="/stats/">统计</a><a href="/search/">搜索</a><a href="/about/">关于</a></nav>
 <button id="themeToggle" type="button" aria-label="切换深浅模式">◐</button></header>
 <main><article class="post"><h1>图库</h1><div class="body"><div id="gallery-live"><p class="muted">暂无图片。</p></div><script>
 fetch("https://img.springice.cc/manifest.json").then(r=>r.json()).then(m=>{
  const imgs=(m.images||[]).filter(i=>!i.deleted);const el=document.getElementById("gallery-live");if(!el)return;
- el.innerHTML=imgs.length?'<div class="gallery">'+imgs.map(i=>'<figure><img src="https://img.springice.cc/media/'+i.file+'" alt="'+(i.alt||"").replace(/"/g,"&quot;")+'" width="'+i.width+'" height="'+i.height+'" loading="lazy"></figure>').join("")+"</div>":'<p class="muted">暂无图片。</p>';
+ const esc2=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const groups=new Map();for(const i of imgs){const a=String(i.album||"未分组").trim()||"未分组";if(!groups.has(a))groups.set(a,[]);groups.get(a).push(i)}
+ el.innerHTML=imgs.length?[...groups.entries()].map(([a,items])=>'<h2 class="album-title">'+esc2(a)+' <span class="muted">'+items.length+' 张</span></h2><div class="gallery">'+items.map(i=>'<figure><img src="https://img.springice.cc/media/'+i.file+'" alt="'+esc2(i.alt||"")+'" width="'+i.width+'" height="'+i.height+'" loading="lazy">'+(i.alt?'<figcaption>'+esc2(i.alt)+'</figcaption>':"")+'</figure>').join("")+"</div>").join(""):'<p class="muted">暂无图片。</p>';
 }).catch(()=>{});
 </script></div></article>
 
 </main>
 <footer>© 2026 SpringIce · <a href="/atom.xml">Atom</a></footer>
-<script src="/assets/theme.js?v=35ab19fa" defer></script>
+<script src="/assets/theme.js?v=64009924" defer></script>
 </body></html>
